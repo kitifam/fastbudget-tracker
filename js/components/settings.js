@@ -41,6 +41,8 @@ const SettingsPage = {
             </button>
           </div>`)}
         ${this.card('database', 'ข้อมูลออนไลน์', this.dataSummary())}
+        ${window.sqliteDB ? this.card('landmark', 'บัญชี', this.manageList('account', DB.getManageAccounts())) : ''}
+        ${window.sqliteDB ? this.card('credit-card', 'บัตรเครดิต', this.manageList('card', DB.getManageCards())) : ''}
         ${this.card('upload', 'Import ไฟล์ .bak จาก Fast Budget', `
           <p class="text-sm text-slate-500 mb-3">แทนที่ข้อมูลออนไลน์ทั้งหมดด้วยไฟล์ที่เลือก ระบบจะสำรองข้อมูลเดิมไว้ใน Supabase Storage ก่อนอัตโนมัติ</p>
           <label for="settings-import-input" class="${btn} cursor-pointer text-white bg-blue-500 hover:bg-blue-600">
@@ -54,6 +56,181 @@ const SettingsPage = {
             <i data-lucide="download" class="w-4 h-4"></i> Export .bak
           </button>`)}
       </div>`;
+  },
+
+  // ===== Accounts & credit cards management =====
+
+  STATUS: { 1: 'แสดง', 2: 'ซ่อน', 0: 'ปิดบัญชี', '-1': 'ปิดบัญชี' },
+
+  esc(value) {
+    return String(value ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  },
+
+  statusBadge(use) {
+    const cls = use === 1 ? 'bg-emerald-50 text-emerald-600' : use === 2 ? 'bg-slate-100 text-slate-500' : 'bg-rose-50 text-rose-500';
+    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${cls}">${this.STATUS[use] || use}</span>`;
+  },
+
+  manageRow(kind, row) {
+    return `
+      <button onclick="SettingsPage.${kind === 'card' ? 'openCardForm' : 'openAccountForm'}(${row.id})"
+        class="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg hover:bg-slate-50 text-left">
+        <span class="text-sm text-slate-700 truncate">${this.esc(row.name)}</span>
+        <span class="flex items-center gap-2 shrink-0">
+          <span class="text-xs font-number text-slate-400">${Format.money(row.value)}</span>
+          ${this.statusBadge(row.use_account)}
+        </span>
+      </button>`;
+  },
+
+  manageList(kind, rows) {
+    const open = rows.filter(r => r.use_account >= 1);
+    const closed = rows.filter(r => r.use_account < 1);
+    const addLabel = kind === 'card' ? 'เพิ่มบัตร' : 'เพิ่มบัญชี';
+    const addFn = kind === 'card' ? 'openCardForm' : 'openAccountForm';
+    return `
+      <button onclick="SettingsPage.${addFn}()" class="mb-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100">
+        <i data-lucide="plus" class="w-4 h-4"></i> ${addLabel}
+      </button>
+      <div class="max-h-80 overflow-y-auto divide-y divide-slate-50">${open.map(r => this.manageRow(kind, r)).join('')}</div>
+      ${closed.length ? `
+        <details class="mt-2">
+          <summary class="cursor-pointer text-xs text-slate-400">ปิดแล้ว (${closed.length})</summary>
+          <div class="divide-y divide-slate-50">${closed.map(r => this.manageRow(kind, r)).join('')}</div>
+        </details>` : ''}`;
+  },
+
+  modalShell(title, body, footer) {
+    const modal = document.getElementById('account-modal');
+    modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-4';
+    modal.innerHTML = `
+      <div class="absolute inset-0 bg-black/40" onclick="SettingsPage.closeForm()"></div>
+      <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+          <h2 class="text-lg font-bold text-slate-800">${title}</h2>
+          <button onclick="SettingsPage.closeForm()" class="p-2 hover:bg-slate-50 rounded-lg text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <div class="p-5 space-y-4 overflow-y-auto">${body}</div>
+        <div class="p-5 border-t border-slate-100 flex gap-3">${footer}</div>
+      </div>`;
+    lucide.createIcons();
+  },
+
+  field(label, input) {
+    return `<label class="block"><span class="block text-sm font-medium text-slate-700 mb-1">${label}</span>${input}</label>`;
+  },
+
+  input(id, value, type = 'text', extra = '') {
+    return `<input id="${id}" type="${type}" value="${this.esc(value)}" ${extra}
+      class="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">`;
+  },
+
+  statusSelect(use) {
+    const current = use < 1 ? 0 : use;
+    return `<select id="f-use" class="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm bg-white">
+      ${[[1, 'แสดง'], [2, 'ซ่อน (ยังใช้งาน แต่ไม่แสดงในหน้าบัญชี)'], [0, 'ปิดบัญชี (ไม่นับในการค้นหาของ Fast Budget)']]
+        .map(([v, l]) => `<option value="${v}" ${current === v ? 'selected' : ''}>${l}</option>`).join('')}
+    </select>`;
+  },
+
+  formFooter(kind, id) {
+    const btn = 'flex-1 py-2.5 rounded-lg text-sm font-medium';
+    return `
+      ${id ? `<button onclick="SettingsPage.deleteItem('${kind}', ${id})" class="${btn} border border-rose-200 text-rose-500 hover:bg-rose-50">ลบ</button>` : ''}
+      <button onclick="SettingsPage.closeForm()" class="${btn} border border-slate-200 text-slate-600 hover:bg-slate-50">ยกเลิก</button>
+      <button id="f-save" onclick="SettingsPage.save${kind === 'card' ? 'Card' : 'Account'}(${id || 'null'})" class="${btn} bg-blue-500 hover:bg-blue-600 text-white">บันทึก</button>`;
+  },
+
+  openAccountForm(id = null) {
+    const a = id ? DB.getManageAccounts().find(r => r.id === Number(id)) : null;
+    const body = `
+      ${this.field('ชื่อบัญชี', this.input('f-name', a?.name || ''))}
+      ${a ? '<p class="text-xs text-amber-600 -mt-2">เปลี่ยนชื่อแล้ว รายการเก่าทั้งหมดจะเปลี่ยนชื่อบัญชีตามด้วย</p>' : ''}
+      ${this.field('ยอดเริ่มต้น (initial funds)', this.input('f-initial', a?.initial_funds ?? 0, 'number', 'step="0.01"'))}
+      ${a ? `<p class="text-sm text-slate-500">ยอดคงเหลือปัจจุบัน: <b class="font-number text-slate-800">${Format.money(a.value)}</b> (= ยอดเริ่มต้น + รายรับ - รายจ่าย)</p>` : ''}
+      ${this.field('สถานะ', this.statusSelect(a?.use_account ?? 1))}
+      ${this.field('หมายเหตุ', this.input('f-notes', a?.notes || ''))}`;
+    this.modalShell(a ? 'แก้ไขบัญชี' : 'เพิ่มบัญชี', body, this.formFooter('account', a?.id));
+  },
+
+  openCardForm(id = null) {
+    const c = id ? DB.getManageCards().find(r => r.id === Number(id)) : null;
+    const accounts = DB.getManageAccounts().filter(a => a.use_account >= 1 || a.name === c?.associated_account);
+    const body = `
+      ${this.field('ชื่อบัตร', this.input('f-name', c?.name || ''))}
+      ${c ? '<p class="text-xs text-amber-600 -mt-2">เปลี่ยนชื่อแล้ว รายการเก่าทั้งหมดจะเปลี่ยนชื่อบัตรตามด้วย</p>' : ''}
+      ${this.field('บัญชีที่ใช้จ่ายบัตร', `<select id="f-assoc" class="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm bg-white">
+        <option value="">เลือกบัญชี</option>
+        ${accounts.map(a => `<option value="${this.esc(a.name)}" ${a.name === c?.associated_account ? 'selected' : ''}>${this.esc(a.name)}</option>`).join('')}
+      </select>`)}
+      ${this.field('วงเงิน', this.input('f-limit', c?.amount_limit ?? 0, 'number', 'step="0.01"'))}
+      <div class="grid grid-cols-2 gap-3">
+        ${this.field('วันตัดรอบ', this.input('f-start', c?.starting_day ?? 1, 'number', 'min="1" max="31"'))}
+        ${this.field('วันครบกำหนดชำระ', this.input('f-pay', c?.payment_day ?? 1, 'number', 'min="1" max="31"'))}
+      </div>
+      ${this.field('ดอกเบี้ย (%)', this.input('f-interest', c?.interest_rate ?? 0, 'number', 'step="0.01"'))}
+      ${this.field('สถานะ', this.statusSelect(c?.use_account ?? 1))}
+      ${this.field('หมายเหตุ', this.input('f-notes', c?.notes || ''))}`;
+    this.modalShell(c ? 'แก้ไขบัตรเครดิต' : 'เพิ่มบัตรเครดิต', body, this.formFooter('card', c?.id));
+  },
+
+  closeForm() {
+    const modal = document.getElementById('account-modal');
+    modal.className = 'hidden fixed inset-0 z-50';
+    modal.innerHTML = '';
+  },
+
+  value(id) {
+    return document.getElementById(id).value;
+  },
+
+  async runSave(request, okText) {
+    const btn = document.getElementById('f-save');
+    if (btn) btn.disabled = true;
+    try {
+      const { error } = await request;
+      if (error) return Toast.show(error.message, 'error');
+      Toast.show(okText, 'success');
+      this.closeForm();
+      await navigate(window.location.hash.substring(1) || 'settings', false);
+    } catch (err) {
+      console.error('Save error:', err);
+      Toast.show('บันทึกไม่สำเร็จ: ' + err.message, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  },
+
+  saveAccount(id) {
+    const name = this.value('f-name').trim();
+    if (!name) return Toast.show('กรุณาใส่ชื่อบัญชี', 'error');
+    return this.runSave(DB.saveAccount({
+      id, name,
+      initial_funds: parseFloat(this.value('f-initial')) || 0,
+      use_account: Number(this.value('f-use')),
+      notes: this.value('f-notes').trim()
+    }), 'บันทึกบัญชีแล้ว');
+  },
+
+  saveCard(id) {
+    const name = this.value('f-name').trim();
+    if (!name) return Toast.show('กรุณาใส่ชื่อบัตร', 'error');
+    if (!this.value('f-assoc')) return Toast.show('กรุณาเลือกบัญชีที่ใช้จ่ายบัตร', 'error');
+    return this.runSave(DB.saveCard({
+      id, name,
+      associated_account: this.value('f-assoc'),
+      amount_limit: parseFloat(this.value('f-limit')) || 0,
+      starting_day: parseInt(this.value('f-start'), 10) || 1,
+      payment_day: parseInt(this.value('f-pay'), 10) || 1,
+      interest_rate: parseFloat(this.value('f-interest')) || 0,
+      use_account: Number(this.value('f-use')),
+      notes: this.value('f-notes').trim()
+    }), 'บันทึกบัตรแล้ว');
+  },
+
+  async deleteItem(kind, id) {
+    if (!confirm('ลบรายการนี้? (ลบได้เฉพาะบัญชี/บัตรที่ยังไม่มีรายการใช้งาน)')) return;
+    await this.runSave(DB.deleteAccountRow(kind === 'card' ? 'credit_cards' : 'account', id), 'ลบแล้ว');
   },
 
   async onImport(input) {

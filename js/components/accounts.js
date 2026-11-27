@@ -230,6 +230,10 @@ const AccountsPage = {
                  </div>
               </div>
               <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button onclick="event.stopPropagation(); SettingsPage.openAccountForm('${account.id}')"
+                  class="p-2 bg-white/10 hover:bg-white/30 rounded-full transition-colors" title="แก้ไขบัญชี">
+                  <i data-lucide="pencil" class="w-4 h-4 text-white"></i>
+                </button>
                 <button onclick="event.stopPropagation(); window.openTransferModal('${account.id}')"
                   class="p-2 bg-white/10 hover:bg-white/30 rounded-full transition-colors" title="โอนเงิน">
                   <i data-lucide="arrow-right-left" class="w-4 h-4 text-white"></i>

@@ -673,10 +673,36 @@ const DB = {
   async bulkUpdateTransactions(updates) {
     return this._rpc('fb_set_checked', { p: updates.map(u => ({ id: Number(u.id), checked: u.is_checked ? 1 : 0 })) });
   },
-  async createAccount(_data) { return { data: null, error: { message: 'Read-only mode' } }; },
-  async updateAccount(_id, _data) { return { data: null, error: { message: 'Read-only mode' } }; },
-  async deleteAccount(_id) { return { data: null, error: { message: 'Read-only mode' } }; },
-  async updateCreditCard(_id, _data) { return { data: null, error: { message: 'Read-only mode' } }; },
-  async createCreditCard(_data) { return { data: null, error: { message: 'Read-only mode' } }; },
-  async deleteCreditCard(_id) { return { data: null, error: { message: 'Read-only mode' } }; }
+  // Accounts / cards for management (all statuses: 1 visible, 2 hidden, 0/-1 closed)
+  getManageAccounts() {
+    return this._query(`SELECT _id AS id, name, value, initial_funds, notes, use_account, position
+                        FROM account ORDER BY position ASC, name ASC`);
+  },
+
+  getManageCards() {
+    return this._query(`SELECT _id AS id, name, associated_account, amount_limit, interest_rate, starting_day,
+                               payment_day, notes, use_account, value
+                        FROM credit_cards ORDER BY position ASC, name ASC`);
+  },
+
+  // RPCs that may touch many rows (rename cascade): pull the delta instead of returning rows
+  async _rpcSync(fn, args) {
+    if (!window.sb) return { data: null, error: { message: 'ยังไม่ได้เชื่อมต่อ Supabase' } };
+    const { data, error } = await window.sb.rpc(fn, args);
+    if (error) return { data: null, error };
+    await FbSync.sync();
+    return { data, error: null };
+  },
+
+  async saveAccount(account) {
+    return this._rpcSync('fb_save_account', { p: account });
+  },
+
+  async saveCard(card) {
+    return this._rpcSync('fb_save_card', { p: card });
+  },
+
+  async deleteAccountRow(table, id) {
+    return this._rpcSync('fb_delete_account', { p_table: table, p_id: Number(id) });
+  }
 };
