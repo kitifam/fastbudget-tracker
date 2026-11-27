@@ -37,35 +37,13 @@
         <i data-lucide="database" class="w-8 h-8 text-white"></i>
       </div>
       <h1 class="text-2xl font-bold text-slate-800 mb-2" data-app-name>FastBudget Tracker</h1>
-      <p id="db-picker-hint" class="text-slate-500 text-sm mb-6">เข้าสู่ระบบเพื่อใช้ข้อมูลออนไลน์ หรือเปิดไฟล์ .bak ดูแบบออฟไลน์</p>
+      <p id="db-picker-hint" class="text-slate-500 text-sm mb-6">เข้าสู่ระบบด้วย Google เพื่อเริ่มใช้งาน</p>
 
       <button id="picker-login-btn" onclick="toggleAuth()"
-        class="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-3 rounded-xl font-medium transition-colors shadow-sm active:scale-[0.98] mb-3">
-        <i data-lucide="log-in" class="w-5 h-5"></i>
-        เข้าสู่ระบบ
+        class="inline-flex items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-6 py-3 rounded-xl font-medium transition-colors shadow-sm active:scale-[0.98]">
+        <svg class="w-5 h-5" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+        เข้าสู่ระบบด้วย Google
       </button>
-      <br>
-
-      <label for="db-file-input"
-        class="inline-flex items-center gap-2 bg-blue-500 hover:bg-blue-600 text-white px-6 py-3 rounded-xl font-medium cursor-pointer transition-colors shadow-sm active:scale-[0.98]">
-        <i data-lucide="folder-open" class="w-5 h-5"></i>
-        <span id="db-picker-file-label">เปิดไฟล์ .bak (ออฟไลน์)</span>
-      </label>
-      <input id="db-file-input" type="file" accept=".bak,.db,.sqlite,.sqlite3" class="hidden">
-
-      <div id="android-path-hint" class="hidden mt-5 text-left bg-slate-50 rounded-xl p-4 border border-slate-100">
-        <p class="text-xs font-semibold text-slate-500 mb-2 flex items-center gap-1.5">
-          <i data-lucide="info" class="w-3.5 h-3.5 text-blue-400"></i>
-          ตำแหน่งไฟล์ EasyBudget บน Android
-        </p>
-        <div class="flex items-center gap-2 bg-white rounded-lg px-3 py-2 border border-slate-200">
-          <code class="text-[11px] text-slate-600 flex-1 break-all leading-relaxed">Android/data/com.bloahgard.easybudget/files/Backup/</code>
-          <button onclick="copyAndroidPath()" class="flex-shrink-0 p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-colors" title="คัดลอก path">
-            <i data-lucide="copy" id="copy-path-icon" class="w-3.5 h-3.5"></i>
-          </button>
-        </div>
-        <p class="text-[10px] text-slate-400 mt-2">นำทางไปยัง path นี้ในตัวจัดการไฟล์ แล้วเลือกไฟล์ .bak ล่าสุด</p>
-      </div>
 
       <div id="db-loading" class="hidden mt-5">
         <div class="flex items-center justify-center gap-2 text-blue-600">
@@ -75,7 +53,6 @@
       </div>
       <div id="db-error" class="hidden mt-4 text-sm text-red-500 bg-red-50 rounded-lg px-4 py-3"></div>
 
-      <p id="db-picker-note" class="text-xs text-slate-400 mt-6">โหมดออฟไลน์: ไฟล์จะถูกอ่านเฉพาะในเซสชันนี้เท่านั้น ไม่มีการอัปโหลดข้อมูล</p>
     </div>
   </div>
 
@@ -149,6 +126,11 @@
         data-page="forecast">
         <i data-lucide="telescope" class="w-5 h-5"></i> Forecast
       </button>
+      <button onclick="navigate('settings')"
+        class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
+        data-page="settings">
+        <i data-lucide="settings" class="w-5 h-5"></i> Settings
+      </button>
     </nav>
 
     <!-- DB file info (bottom) -->
@@ -159,14 +141,8 @@
         </div>
         <div class="flex-1 min-w-0">
           <p id="db-file-name" class="text-xs font-medium text-slate-700 truncate">FastBudget DB</p>
-          <p id="db-mode" class="text-[10px] text-slate-400">Read-only mode</p>
+          <p id="db-mode" class="text-[10px] text-slate-400">-</p>
         </div>
-        <button onclick="exportFbBackup()" class="p-1.5 hover:bg-slate-100 rounded-lg transition-colors group" title="Export .bak สำหรับ Fast Budget">
-          <i data-lucide="download" class="w-4 h-4 text-slate-400 group-hover:text-blue-500"></i>
-        </button>
-        <button onclick="showDbPicker()" class="p-1.5 hover:bg-slate-100 rounded-lg transition-colors group" title="เปลี่ยนไฟล์ DB">
-          <i data-lucide="folder-open" class="w-4 h-4 text-slate-400 group-hover:text-blue-500"></i>
-        </button>
       </div>
       <div class="flex items-center gap-3 px-3 py-2">
         <div class="w-9 h-9 rounded-full bg-emerald-100 flex items-center justify-center flex-shrink-0">
@@ -179,28 +155,6 @@
       </div>
     </div>
   </aside>
-
-  <!-- ========== LOGIN MODAL ========== -->
-  <div id="login-modal" class="hidden fixed inset-0 z-[250] flex items-center justify-center bg-slate-900/60 p-4">
-    <form id="login-form" class="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 space-y-4">
-      <h2 class="text-lg font-semibold text-slate-800">เข้าสู่ระบบ</h2>
-      <button type="button" onclick="loginWithGoogle()"
-        class="w-full flex items-center justify-center gap-2 border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
-        <svg class="w-4 h-4" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
-        เข้าสู่ระบบด้วย Google
-      </button>
-      <p class="text-center text-xs text-slate-400">หรือใช้ email + password</p>
-      <input id="login-email" type="email" required autocomplete="username" placeholder="Email"
-        class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-      <input id="login-password" type="password" required autocomplete="current-password" placeholder="Password"
-        class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-      <p id="login-error" class="hidden text-xs text-red-500"></p>
-      <div class="flex justify-end gap-2">
-        <button type="button" onclick="hideLogin()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">ยกเลิก</button>
-        <button id="login-submit" type="submit" class="px-4 py-2 text-sm font-medium text-white bg-blue-500 hover:bg-blue-600 rounded-lg">เข้าสู่ระบบ</button>
-      </div>
-    </form>
-  </div>
 
   <!-- ========== MAIN CONTENT ========== -->
   <main class="lg:ml-60 pt-14 lg:pt-0 min-h-screen transition-all duration-300">
@@ -228,7 +182,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
-  <script src="js/config.js?v=12"></script>
+  <script src="js/config.js?v=13"></script>
   <script>
     if (window.AppConfig) {
       document.title = window.AppConfig.fullName;
@@ -237,89 +191,31 @@
     }
   </script>
   <script src="js/toast.js?v=2"></script>
-  <script src="js/auth.js?v=4"></script>
+  <script src="js/auth.js?v=5"></script>
   <script src="js/transaction-rules.js?v=1"></script>
-  <script src="js/db.js?v=18"></script>
+  <script src="js/db.js?v=19"></script>
   <script src="js/fb-backup.js?v=1"></script>
-  <script src="js/fb-sync.js?v=1"></script>
-  <script src="js/components/transactions.js?v=6"></script>
+  <script src="js/fb-sync.js?v=2"></script>
+  <script src="js/components/transactions.js?v=8"></script>
   <script src="js/components/accounts.js?v=8"></script>
   <script src="js/components/investments.js?v=16"></script>
   <script type="text/babel" src="js/components/overview.jsx?v=7"></script>
-  <script src="js/components/creditcards.js?v=6"></script>
+  <script src="js/components/creditcards.js?v=7"></script>
   <script src="js/components/reports.js?v=6"></script>
   <script src="js/components/forecast.js?v=1"></script>
+  <script src="js/components/settings.js?v=1"></script>
 
   <script>
     // ===================================================
-    // Read-only stub — Transfer modal was removed; accounts.js/investments.js still reference this global
-    window.openTransferModal = function() {
-      if (typeof Toast !== 'undefined') Toast.show('Read-only mode — ไม่สามารถโอนเงินได้', 'warning');
+    // Transfer from an account card (accounts.js passes the account id)
+    window.openTransferModal = async function(accountId) {
+      const account = (await DB.getAccounts(null)).find(a => String(a.id) === String(accountId));
+      await TransactionsPage.openTransfer(account?.name || '');
     };
-
-    // DB File Picker
-    // ===================================================
-
-    function showDbPicker() {
-      document.getElementById('db-picker-overlay').classList.remove('hidden');
-      document.getElementById('db-error').classList.add('hidden');
-      document.getElementById('db-loading').classList.add('hidden');
-    }
 
     function hideDbPicker() {
       document.getElementById('db-picker-overlay').classList.add('hidden');
     }
-
-    function exportFbBackup() {
-      if (!window.sqliteDB || !window.sqliteTemplateBytes) {
-        return Toast.show('ยังไม่ได้เปิดไฟล์ .bak', 'warning');
-      }
-      try {
-        const data = FbBackup.readAll(window.sqliteDB);
-        const bytes = FbBackup.build(window.SQL, window.sqliteTemplateBytes, data);
-        FbBackup.download(bytes, FbBackup.fileName());
-        Toast.show('Export .bak สำเร็จ', 'success');
-      } catch (err) {
-        console.error('Export error:', err);
-        Toast.show('Export ไม่สำเร็จ: ' + err.message, 'error');
-      }
-    }
-
-    document.getElementById('db-file-input').addEventListener('change', async function(e) {
-      const file = e.target.files[0];
-      if (!file) return;
-
-      const loadingEl = document.getElementById('db-loading');
-      const errorEl = document.getElementById('db-error');
-      const loadingText = document.getElementById('db-loading-text');
-
-      loadingEl.classList.remove('hidden');
-      errorEl.classList.add('hidden');
-      loadingText.textContent = 'กำลังโหลด sql.js...';
-      if (window.lucide) lucide.createIcons();
-
-      try {
-        if (await Auth.getOnlineSession()) {
-          await importBakOnline(file, loadingText);
-          this.value = '';
-          return;
-        }
-        loadingText.textContent = `กำลังอ่านไฟล์ ${file.name}...`;
-        await initSqliteFromFile(file);
-
-        document.getElementById('db-file-name').textContent = file.name;
-        hideDbPicker();
-        await initApp();
-      } catch (err) {
-        console.error('DB load error:', err);
-        loadingEl.classList.add('hidden');
-        errorEl.classList.remove('hidden');
-        errorEl.textContent = 'ไม่สามารถอ่านไฟล์ได้: ' + err.message;
-      }
-
-      // Reset input so same file can be selected again
-      this.value = '';
-    });
 
     // ===================================================
     // Online mode (Supabase)
@@ -329,10 +225,6 @@
 
     function setPickerMode(online) {
       document.getElementById('picker-login-btn').classList.toggle('hidden', online);
-      document.getElementById('db-picker-file-label').textContent = online ? 'Import ไฟล์ .bak ขึ้นออนไลน์' : 'เปิดไฟล์ .bak (ออฟไลน์)';
-      document.getElementById('db-picker-note').textContent = online
-        ? 'Import จะแทนที่ข้อมูลออนไลน์ทั้งหมด (สำรองข้อมูลเดิมไว้ให้อัตโนมัติ)'
-        : 'โหมดออฟไลน์: ไฟล์จะถูกอ่านเฉพาะในเซสชันนี้เท่านั้น ไม่มีการอัปโหลดข้อมูล';
     }
 
     function showPickerStatus(text, isError = false) {
@@ -354,9 +246,12 @@
         const result = await FbSync.load(SQL, showPickerStatus);
         if (!result) {
           onlineState = 'empty';
-          document.getElementById('db-picker-hint').textContent = 'ยังไม่มีข้อมูลออนไลน์ เลือกไฟล์ .bak เพื่อ import ครั้งแรก';
-          return showPickerStatus('');
+          window.sqliteDB = null;
+          document.getElementById('db-mode').textContent = 'ยังไม่มีข้อมูล';
+          hideDbPicker();
+          return navigate('settings');
         }
+        window.onlineMeta = result.meta;
         window.sqliteDB = result.db;
         window.sqliteTemplateBytes = result.template;
         window.sqlDbFileName = result.meta.source_file || 'Online';
@@ -370,18 +265,6 @@
         onlineState = 'error';
         showPickerStatus('โหลดข้อมูลออนไลน์ไม่สำเร็จ: ' + err.message, true);
       }
-    }
-
-    async function importBakOnline(file, loadingText) {
-      const ok = confirm(`Import "${file.name}" ขึ้นออนไลน์?
-
-ข้อมูลออนไลน์เดิมจะถูกแทนที่ทั้งหมด (มีการสำรองไว้ใน Supabase Storage ก่อน)`);
-      if (!ok) return showPickerStatus('');
-      const SQL = await getSqlJs();
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const result = await FbSync.importBak(SQL, bytes, file.name, text => { loadingText.textContent = text; });
-      Toast.show(`Import สำเร็จ ${result.total.toLocaleString()} แถว`, 'success');
-      await startOnline();
     }
 
     // ===================================================
@@ -428,8 +311,13 @@
       const content = document.getElementById('page-content');
       try {
         const allowedPages = new Set([
-          'overview', 'dashboard', 'transactions', 'accounts', 'investments', 'creditcards', 'reports', 'forecast'
+          'overview', 'dashboard', 'transactions', 'accounts', 'investments', 'creditcards', 'reports', 'forecast', 'settings'
         ]);
+        if (!window.sqliteDB && page !== 'settings') {
+          page = 'settings';
+          history.replaceState(null, '', '#settings');
+          Toast.show('กรุณา Import ไฟล์ .bak ก่อนใช้งาน', 'warning');
+        }
 
         if (!allowedPages.has(page)) {
           content.innerHTML = renderPlaceholder('alert-triangle', 'Not Found', 'ไม่พบหน้าที่ต้องการ');
@@ -473,6 +361,9 @@
             break;
           case 'creditcards':
             html = await CreditCardsPage.render(userId);
+            break;
+          case 'settings':
+            html = await SettingsPage.render();
             break;
           case 'overview':
           case 'dashboard':
@@ -588,11 +479,6 @@
     // Show file picker immediately — user must load a DB first
     // (overlay is visible by default in HTML)
 
-    if (/android/i.test(navigator.userAgent)) {
-      document.getElementById('android-path-hint').classList.remove('hidden');
-      lucide.createIcons();
-    }
-
     window.installPwa = async function() {
       const prompt = window.PWAInstallPrompt?.event;
       if (!prompt) {
@@ -603,27 +489,12 @@
       if (outcome === 'accepted') window.PWAInstallPrompt.event = null;
     };
 
-    function hideLogin() {
-      document.getElementById('login-modal').classList.add('hidden');
-    }
-
     async function toggleAuth() {
-      if (await Auth.getOnlineSession()) {
-        await Auth.signOut();
-        return Toast.show('ออกจากระบบแล้ว', 'info');
-      }
-      document.getElementById('login-error').classList.add('hidden');
-      document.getElementById('login-modal').classList.remove('hidden');
-      document.getElementById('login-email').focus();
-    }
-
-    async function loginWithGoogle() {
       try {
+        if (await Auth.getOnlineSession()) return await Auth.signOut();
         await Auth.signInWithGoogle();
       } catch (err) {
-        const errorEl = document.getElementById('login-error');
-        errorEl.textContent = err.message;
-        errorEl.classList.remove('hidden');
+        Toast.show('เข้าสู่ระบบไม่สำเร็จ: ' + err.message, 'error');
       }
     }
 
@@ -636,20 +507,14 @@
       lucide.createIcons();
     }
 
-    document.getElementById('login-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const submit = document.getElementById('login-submit');
-      const errorEl = document.getElementById('login-error');
-      submit.disabled = true;
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState !== 'visible' || onlineState !== 'ready') return;
       try {
-        await Auth.signIn(document.getElementById('login-email').value.trim(), document.getElementById('login-password').value);
-        hideLogin();
-        Toast.show('เข้าสู่ระบบสำเร็จ', 'success');
+        const changed = await FbSync.sync();
+        if (changed === -1) return startOnline();
+        if (changed > 0) await navigate(window.location.hash.substring(1) || 'overview', false);
       } catch (err) {
-        errorEl.textContent = err.message;
-        errorEl.classList.remove('hidden');
-      } finally {
-        submit.disabled = false;
+        console.error('Sync error:', err);
       }
     });
 
@@ -659,16 +524,6 @@
       if (!session && onlineState !== 'off') location.reload();
     });
 
-    window.copyAndroidPath = async function() {
-      const path = 'Android/data/com.bloahgard.easybudget/files/Backup/';
-      try {
-        await navigator.clipboard.writeText(path);
-        const icon = document.getElementById('copy-path-icon');
-        icon.setAttribute('data-lucide', 'check');
-        lucide.createIcons();
-        setTimeout(() => { icon.setAttribute('data-lucide', 'copy'); lucide.createIcons(); }, 2000);
-      } catch {}
-    };
   </script>
 
 </body>

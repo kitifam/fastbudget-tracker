@@ -1,4 +1,4 @@
-// DB — SQLite adapter for Fast Budget .bak files (read-only)
+// DB — SQLite adapter for Fast Budget data (reads local sql.js, writes via Supabase RPC)
 // All methods mirror the previous Supabase interface so components need minimal changes.
 
 const DB = {
@@ -402,6 +402,7 @@ const DB = {
         account_id: r.acc_id,
         category_id: r.cat_id,
         date: this._msToDate(r.date),
+        date_ms: r.date,
         note: r.notes || '',
         from_or_to: r.from_or_to || '',
         is_refund: !!r.is_refund,
@@ -603,9 +604,75 @@ const DB = {
   async getProfile(_userId) { return null; },
   async getBudgets(_userId) { return []; },
   async getSchedules(_userId) { return []; },
-  async bulkUpdateTransactions(_updates) { return { data: [], error: null }; },
-  async createTransaction(_data) { return { data: null, error: { message: 'Read-only mode' } }; },
-  async updateTransaction(_id, _old, _data) { return { data: null, error: { message: 'Read-only mode' } }; },
+  // =========================
+  // WRITES (Supabase RPC -> local DB)
+  // =========================
+
+  TRANSFER_CATEGORIES: ['Transfer between accounts', 'CCARD_Manual_Bill', 'CCARD_Monthly_Bill'],
+
+  isTransferCategory(name) {
+    return this.TRANSFER_CATEGORIES.includes(name);
+  },
+
+  isCardName(name) {
+    return !!this._queryOne('SELECT 1 AS x FROM credit_cards WHERE name = ?', [name]);
+  },
+
+  // 'YYYY-MM-DD' -> ms. Keeps the time of day from keepMs (edit) or now (new), like Fast Budget.
+  toEntryMs(dateStr, keepMs = null) {
+    if (keepMs && this._msToDate(keepMs) === dateStr) return keepMs;
+    const t = new Date(keepMs || Date.now());
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return new Date(y, m - 1, d, t.getHours(), t.getMinutes(), t.getSeconds(), t.getMilliseconds()).getTime();
+  },
+
+  async _rpc(fn, args) {
+    if (!window.sb) return { data: null, error: { message: 'ยังไม่ได้เชื่อมต่อ Supabase' } };
+    const { data, error } = await window.sb.rpc(fn, args);
+    if (error) return { data: null, error };
+    await FbSync.applyChanges(data);
+    return { data, error: null };
+  },
+
+  // entry = { id?, type: 'income'|'expense', amount, category, account, from_or_to, note, date, date_ms?, checked }
+  async saveEntry(entry) {
+    return this._rpc('fb_save_tx', { p: {
+      id: entry.id || null,
+      i_e: entry.type === 'income' ? 1 : 0,
+      value: entry.amount,
+      category: entry.category,
+      account: entry.account,
+      from_or_to: entry.from_or_to || '',
+      notes: entry.note || '',
+      date: this.toEntryMs(entry.date, entry.date_ms),
+      checked: entry.checked ? 1 : 0
+    } });
+  },
+
+  // transfer = { id?, from, to, amount, note, date, date_ms?, checked, category? }
+  async saveTransfer(transfer) {
+    const category = transfer.category && this.isTransferCategory(transfer.category)
+      ? transfer.category
+      : (this.isCardName(transfer.to) ? 'CCARD_Manual_Bill' : 'Transfer between accounts');
+    return this._rpc('fb_save_transfer', { p: {
+      id: transfer.id || null,
+      from: transfer.from,
+      to: transfer.to,
+      value: transfer.amount,
+      category,
+      notes: transfer.note || '',
+      date: this.toEntryMs(transfer.date, transfer.date_ms),
+      checked: transfer.checked ? 1 : 0
+    } });
+  },
+
+  async deleteEntry(id) {
+    return this._rpc('fb_delete_tx', { p_id: Number(id) });
+  },
+
+  async bulkUpdateTransactions(updates) {
+    return this._rpc('fb_set_checked', { p: updates.map(u => ({ id: Number(u.id), checked: u.is_checked ? 1 : 0 })) });
+  },
   async createAccount(_data) { return { data: null, error: { message: 'Read-only mode' } }; },
   async updateAccount(_id, _data) { return { data: null, error: { message: 'Read-only mode' } }; },
   async deleteAccount(_id) { return { data: null, error: { message: 'Read-only mode' } }; },

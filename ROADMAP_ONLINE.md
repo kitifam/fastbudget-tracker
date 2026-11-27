@@ -1,6 +1,6 @@
 # Roadmap: FastBudget Tracker v5.2 -> บันทึกออนไลน์ (Supabase) + Import/Export .bak
 
-อัปเดตล่าสุด: 2026-11-27 (P2)
+อัปเดตล่าสุด: 2026-11-27 (P3)
 
 วิธีทำต่อ: เปิด Claude Code ในโฟลเดอร์นี้ แล้วพิมพ์ "อ่าน ROADMAP_ONLINE.md แล้วทำเฟสถัดไปต่อ"
 
@@ -65,14 +65,24 @@
 - [x] `js/config.js`: `getSqlJs()` โหลด sql.js ครั้งเดียว
 - [x] ทดสอบ Node กับ mock Supabase + ไฟล์จริง 39,141 แถว: import, โหลดจาก cache, โหลดเต็ม (ยอดบัญชีต่างไม่เกิน 3e-9), delta แก้/ลบ/เพิ่ม, import ซ้ำพร้อม backup ผ่านทั้งหมด; ชนิดข้อมูลทุกคอลัมน์ตรงกับ Postgres
 - [ ] ผู้ใช้: login แล้ว import `2026-11-26 DB.bak` จริง และเปิดจากอีกเครื่อง/มือถือให้เห็นข้อมูลเดียวกัน
+- [x] ผู้ใช้ import จริงบนคอมสำเร็จ; commit `b02074f` push ขึ้น Vercel แล้ว (https://fastbudget-tracker.vercel.app/dashboard.html)
+- [x] ปรับตามผู้ใช้: หน้าแรกมีแค่ปุ่ม "เข้าสู่ระบบด้วย Google" (ตัด email/password และโหมดเปิดไฟล์ออฟไลน์); Import/Export ย้ายไปหน้า Settings (`js/components/settings.js` ใหม่ แทนไฟล์เก่าที่ไม่ได้ใช้ ดูของเดิมได้ที่ `git show b02074f:js/components/settings.js`); ยังไม่มีข้อมูล = เปิดหน้า Settings
+- [ ] ผู้ใช้: ทดสอบบนมือถือผ่าน Vercel (ต้องเพิ่ม Redirect URL `https://fastbudget-tracker.vercel.app/dashboard.html` ใน Supabase)
 - หมายเหตุ: ทดสอบด้วย user ทดสอบใน Supabase จริงไม่ได้ (ไม่ได้รับอนุญาตให้สร้าง user ผ่าน SQL)
 
-### P3 บันทึกรายการ - ยังไม่เริ่ม
-- [ ] รายรับ / รายจ่าย
-- [ ] โอนเงิน (2 แถวตามกติกา FB, แก้ `transactions.js` ที่ตอนนี้ใช้ from_or_to = บัญชีตัวเอง และแก้ notes)
-- [ ] จ่ายบัตรเครดิต (CCARD_Manual_Bill)
-- [ ] แก้ไข / ลบ แบบคู่ ผ่าน RPC
-- [ ] เปลี่ยน write stub ใน `js/db.js` (ตอนนี้คืน 'Read-only mode')
+### P3 บันทึกรายการ - เสร็จฝั่งโค้ด (รอผู้ใช้ทดสอบจริง)
+- [x] `supabase/schema_p3.sql` (apply แล้ว): RPC `fb_save_tx`, `fb_save_transfer`, `fb_delete_tx`, `fb_set_checked` (security invoker + RLS)
+  - _id = max+1 ภายใต้ advisory lock (นับรวมแถวที่ลบ), ค่า default ตาม FB (`added_from` '', `used` จากบัญชี, `value_date` = `date`, `syncState` 0)
+  - โอน/จ่ายบัตร = 2 แถว from_or_to = อีกฝั่ง notes ตามที่พิมพ์; หาแถวคู่ตามกฎ ih0.i1; แก้/ลบทั้งคู่ใน transaction เดียว
+  - ลบ = soft delete (`deleted_at`) เพื่อให้เครื่องอื่น sync รู้; คำนวณยอด account/credit_cards ใหม่ทุกครั้ง
+  - ทดสอบใน transaction ที่ rollback (role authenticated): รายจ่าย/แก้ไข/จ่ายบัตร/แก้โอนผ่านฝั่งรับ/ลบคู่/กันโอนบัญชีเดียวกัน ผ่าน
+- [x] `js/db.js`: `saveEntry`, `saveTransfer` (ปลายทางเป็นบัตร = `CCARD_Manual_Bill`), `deleteEntry`, `bulkUpdateTransactions` (checked) ผ่าน RPC แล้วอัปเดต DB ในเครื่องจากแถวที่ RPC ส่งกลับ; เวลา: วันเดิมเก็บ ms เดิม, วันใหม่ใช้เวลาปัจจุบันของวัน
+- [x] `js/fb-sync.js`: `applyChanges`, `sync()` (ดึงการเปลี่ยนแปลงจากเครื่องอื่นเมื่อกลับมาที่แท็บ), คำนวณยอดใหม่หลัง delta
+- [x] `js/components/transactions.js`: เลือกบัญชีรวมบัตรเครดิต, ปุ่ม Pay card, เปิดรายการโอนเดิมเป็นฟอร์มโอน (หาอีกฝั่งจาก from_or_to), ปุ่ม DELETE ในฟอร์มแก้ไข, แจ้ง error จริง, แก้ id string/number, วันที่ใช้เวลาท้องถิ่นแทน UTC
+- [x] `js/components/creditcards.js`: ปุ่มจ่ายบัตรเปิดฟอร์ม Pay card
+- [x] ทดสอบ UI (Playwright + stub RPC): payload รายจ่าย/จ่ายบัตร/แก้โอน/ลบ ถูกต้อง, แถวใหม่เข้า DB ในเครื่อง
+- [ ] ผู้ใช้: ทดสอบจริงบนคอม บันทึก 1 รายจ่าย 1 โอน 1 จ่ายบัตร แล้วแก้/ลบ และดูยอดบัญชีเปลี่ยนถูก แล้ว Export .bak ไปเปิดใน Fast Budget
+- ยังไม่ทำใน P3: เปิด/ปิด account (`openTransferModal` ในหน้า Accounts/Investments ยังเป็น stub), scheduled, template ฝั่ง server (อยู่ P5)
 
 ### P4 Export .bak จาก Supabase - ยังไม่เริ่ม
 - [ ] ใช้ `FbBackup.build()` เดิม กับ template จาก Storage + ข้อมูลจาก Supabase

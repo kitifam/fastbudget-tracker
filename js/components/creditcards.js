@@ -573,9 +573,9 @@ const CreditCardsPage = {
 
   // ===== PAYMENT MODAL =====
 
-  async openPaymentModal(_cardId) {
-    Toast.show('Read-only mode — ไม่สามารถบันทึกข้อมูลได้', 'warning');
-    return;
+  async openPaymentModal(cardId) {
+    const card = this.cards.find(c => String(c.id) === String(cardId));
+    await TransactionsPage.openCardPayment(card?.bank_name || '');
   },
 
   async _openPaymentModal_disabled(cardId) {

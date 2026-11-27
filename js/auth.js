@@ -1,13 +1,7 @@
-// Auth — Supabase email + password. Falls back to a local user when signed out (local .bak mode).
+// Auth — Supabase Google login
 const LOCAL_USER = { id: 'local', email: '', user_metadata: {} };
 
 const Auth = {
-  async signIn(email, password) {
-    const { data, error } = await window.sb.auth.signInWithPassword({ email, password });
-    if (error) throw error;
-    return data.session;
-  },
-
   async signOut() {
     if (window.sb) await window.sb.auth.signOut();
   },

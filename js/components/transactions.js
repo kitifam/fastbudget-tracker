@@ -54,14 +54,15 @@ window.TransactionsPage = {
             if (cashAcc) toAccountId = cashAcc.id;
         }
 
-        this._renderFullForm({ 
-            type: type, 
-            category_id: categoryId, 
-            account_id: accountId,
-            to_account_id: toAccountId,
-            amount: '', 
-            note: '', 
-            date: new Date().toISOString().split('T')[0] 
+        const nameOf = id => this.accounts.find(a => String(a.id) === String(id))?.name || '';
+        this._renderFullForm({
+            type: type,
+            category_id: categoryId,
+            account_name: nameOf(accountId),
+            to_account_name: nameOf(toAccountId),
+            amount: '',
+            note: '',
+            date: this._today()
         });
         this.toggleQuickAddMenu(false);
     },
@@ -96,10 +97,12 @@ window.TransactionsPage = {
       if (fromPage) this.previousPage = fromPage;
   
       // โหลดข้อมูลพร้อมกัน
-      const [accounts, categories] = await Promise.all([
+      const [accounts, categories, cards] = await Promise.all([
         DB.getAccounts(userId),
-        DB.getCategories(userId)
+        DB.getCategories(userId),
+        DB.getCreditCards(userId)
       ]);
+      this.cards = cards || [];
       this.accounts = (accounts || []).sort((a, b) => 
         a.name.localeCompare(b.name, 'th', { numeric: true, sensitivity: 'base' })
       );
@@ -753,13 +756,65 @@ window.TransactionsPage = {
 
         // ถ้าเป็นการแก้ไข หรือเป็นรายการโอนเดิม ให้เปิดฟอร์มเต็มเลย
         if (txId) {
-            const tx = this.transactions.find(t => t.id === txId);
-            this._renderFullForm(tx);
+            const tx = this.transactions.find(t => String(t.id) === String(txId));
+            if (!tx) return Toast.show('ไม่พบรายการ', 'error');
+            this._renderFullForm(this._toFormModel(tx));
             return;
         }
 
         // ถ้าเป็นการเพิ่มใหม่ เริ่มที่ Step 1: เลือกประเภท
         this._renderStepType();
+    },
+
+    _today() {
+        return DB._msToDate(Date.now());
+    },
+
+    _esc(value) {
+        return String(value ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    },
+
+    async _ensureLookups(force = false) {
+        if (!force && this.categories?.length) return;
+        const [accounts, categories, cards] = await Promise.all([
+            DB.getAccounts(null), DB.getCategories(null), DB.getCreditCards(null)
+        ]);
+        this.accounts = accounts || [];
+        this.categories = categories || [];
+        this.cards = cards || [];
+    },
+
+    // Accounts + credit cards, the way Fast Budget lists them for an entry
+    _entryAccounts(cardsOnly = false) {
+        const cards = (this.cards || []).map(c => ({ name: c.bank_name, balance: -(c.outstanding_balance || 0), isCard: true }));
+        const accounts = cardsOnly ? [] : (this.accounts || []).map(a => ({ name: a.name, balance: a.balance, isCard: false }));
+        return [...accounts, ...cards].sort((a, b) => a.name.localeCompare(b.name, 'th', { numeric: true, sensitivity: 'base' }));
+    },
+
+    // Existing row -> form model. Transfer-like rows open as a transfer with both sides resolved.
+    _toFormModel(tx) {
+        const name = tx.accounts?.name || '';
+        const category = tx.categories?.name || '';
+        const base = { id: tx.id, amount: tx.amount, note: tx.note, date: tx.date, date_ms: tx.date_ms, is_checked: tx.is_checked };
+        if (DB.isTransferCategory(category)) {
+            const isOut = tx.type === 'expense';
+            return {
+                ...base, type: 'transfer', category_name: category,
+                account_name: isOut ? name : tx.from_or_to,
+                to_account_name: isOut ? tx.from_or_to : name
+            };
+        }
+        return { ...base, type: tx.type, category_id: tx.category_id, account_name: name, from_or_to: tx.from_or_to };
+    },
+
+    async openTransfer(fromName = '', toName = '') {
+        await this._ensureLookups(true);
+        this._renderFullForm({ type: 'transfer', account_name: fromName, to_account_name: toName, amount: '', note: '', date: this._today() });
+    },
+
+    async openCardPayment(cardName = '') {
+        await this._ensureLookups(true);
+        this._renderFullForm({ type: 'transfer', payCard: true, to_account_name: cardName, amount: '', note: '', date: this._today() });
     },
 
     _renderStepType() {
@@ -795,7 +850,7 @@ window.TransactionsPage = {
                 ` : ''}
 
                 <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">ประเภทรายการ</h3>
-                <div class="grid grid-cols-3 gap-4 mb-4">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
                     <button onclick="TransactionsPage._renderStepCategory('income')" class="flex flex-col items-center gap-3 p-4 rounded-2xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">
                         <div class="w-12 h-12 rounded-full bg-emerald-500 text-white flex items-center justify-center">
                             <i data-lucide="trending-up" class="w-6 h-6"></i>
@@ -808,12 +863,19 @@ window.TransactionsPage = {
                         </div>
                         <span class="font-bold text-sm">Expense</span>
                     </button>
-                    <button onclick="TransactionsPage._renderFullForm({ type: 'transfer', category_id: '', account_id: '', amount: '', note: '', date: new Date().toISOString().split('T')[0] })" 
+                    <button onclick="TransactionsPage._renderFullForm({ type: 'transfer', amount: '', note: '', date: TransactionsPage._today() })"  
                             class="flex flex-col items-center gap-3 p-4 rounded-2xl bg-blue-50 text-blue-600 hover:bg-blue-100 transition-all">
                         <div class="w-12 h-12 rounded-full bg-blue-500 text-white flex items-center justify-center">
                             <i data-lucide="refresh-cw" class="w-6 h-6"></i>
                         </div>
                         <span class="font-bold text-sm">Transfer</span>
+                    </button>
+                    <button onclick="TransactionsPage.openCardPayment()"
+                            class="flex flex-col items-center gap-3 p-4 rounded-2xl bg-violet-50 text-violet-600 hover:bg-violet-100 transition-all">
+                        <div class="w-12 h-12 rounded-full bg-violet-500 text-white flex items-center justify-center">
+                            <i data-lucide="credit-card" class="w-6 h-6"></i>
+                        </div>
+                        <span class="font-bold text-sm">Pay card</span>
                     </button>
                 </div>
             </div>
@@ -827,13 +889,14 @@ window.TransactionsPage = {
         const t = templates.find(tpl => tpl.id === templateId);
         if (!t) return;
 
+        const account = this.accounts.find(a => String(a.id) === String(t.accountId));
         this._renderFullForm({
             type: t.type,
             category_id: t.categoryId,
-            account_id: t.accountId || (this.accounts[0]?.id),
+            account_name: account?.name || '',
             amount: t.amount,
             note: t.note,
-            date: new Date().toISOString().split('T')[0]
+            date: this._today()
         });
     },
 
@@ -970,14 +1033,14 @@ window.TransactionsPage = {
                     <h3 class="text-xl font-bold text-slate-800">เลือกบัญชี${type === 'transfer' ? 'ต้นทาง' : ''}</h3>
                 </div>
                 <div class="space-y-3">
-                    ${this.accounts.map(a => `
-                        <button onclick="TransactionsPage._renderFullForm({ type: '${type}', category_id: '${categoryId || ''}', account_id: '${a.id}', amount: '', note: '', date: '${new Date().toISOString().split('T')[0]}' })" 
+                    ${this._entryAccounts().map((a, i) => `
+                        <button onclick="TransactionsPage._pickAccount('${type}', '${categoryId || ''}', ${i})"  
                                 class="w-full flex items-center gap-4 p-4 rounded-2xl border border-slate-100 hover:border-blue-500 hover:bg-blue-50 transition-all text-left">
                             <div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center">
-                                <i data-lucide="landmark" class="w-5 h-5 text-slate-500"></i>
+                                <i data-lucide="${a.isCard ? 'credit-card' : 'landmark'}" class="w-5 h-5 text-slate-500"></i>
                             </div>
                             <div>
-                                <p class="font-bold text-slate-700">${a.name}</p>
+                                <p class="font-bold text-slate-700">${this._esc(a.name)}</p>
                                 <p class="text-xs text-slate-400">${Format.money(a.balance)}</p>
                             </div>
                         </button>
@@ -988,9 +1051,15 @@ window.TransactionsPage = {
         lucide.createIcons();
     },
 
+    _pickAccount(type, categoryId, index) {
+        const account = this._entryAccounts()[index];
+        this._renderFullForm({ type, category_id: categoryId, account_name: account?.name || '', amount: '', note: '', date: this._today() });
+    },
+
     _renderFullForm(tx) {
         const modal = document.getElementById('tx-modal');
         this._modalType = tx.type;
+        this._modalTx = tx;
 
         // กำหนดสีและข้อความตามประเภท
         const config = {
@@ -1009,7 +1078,7 @@ window.TransactionsPage = {
                 pastelBg: 'bg-[#ffebee]'
             },
             transfer: { 
-                title: 'Transfer money', 
+                title: tx.payCard ? 'Pay credit card' : 'Transfer money', 
                 headerBg: 'bg-[#2196f3]', 
                 actionColor: 'text-[#2196f3]', 
                 btnBg: 'bg-[#2196f3]',
@@ -1018,10 +1087,10 @@ window.TransactionsPage = {
         };
         const active = config[tx.type] || config.expense;
 
-        // เรียงลำดับบัญชีตามชื่อ (Natural Sort)
-        const sortedAccounts = [...this.accounts].sort((a, b) => 
-            a.name.localeCompare(b.name, 'th', { numeric: true, sensitivity: 'base' })
-        );
+        const sortedAccounts = this._entryAccounts();
+        const toAccounts = this._entryAccounts(!!tx.payCard);
+        const accountOption = (a, selectedName) =>
+            `<option value="${this._esc(a.name)}" data-balance="${a.balance}" data-card="${a.isCard ? 1 : 0}" ${a.name === selectedName ? 'selected' : ''}>${this._esc(a.name)}${a.isCard ? ' (บัตร)' : ''}</option>`;
 
         modal.innerHTML = `
             <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm modal-backdrop" onclick="TransactionsPage.closeModal()"></div>
@@ -1049,7 +1118,7 @@ window.TransactionsPage = {
                             <div class="relative flex-1">
                                 <div class="absolute -top-3 left-3 px-2 bg-white text-[10px] font-bold text-slate-400 uppercase tracking-widest">Value</div>
                                 <div class="flex items-center gap-2 border border-slate-200 rounded-xl px-4 py-3 focus-within:border-blue-500 transition-all">
-                                    <input type="number" id="m-amount" value="${tx.amount}" placeholder="0.00" autofocus
+                                    <input type="number" id="m-amount" value="${tx.amount ?? ''}" placeholder="0.00" autofocus
                                            class="w-full text-2xl font-bold text-slate-800 bg-transparent focus:outline-none font-number">
                                     <span class="text-slate-400 font-bold">฿</span>
                                 </div>
@@ -1065,21 +1134,19 @@ window.TransactionsPage = {
                                 <select id="m-category" class="flex-1 bg-transparent border-none py-3 text-sm font-bold text-slate-700 focus:outline-none">
                                     <option value="">Select category</option>
                                     ${(() => {
-                                        const baseCats = this.categories.filter(c => 
-                                            c.type === tx.type || 
-                                            c.id === tx.category_id ||
-                                            c.name.toLowerCase().includes('transfer') ||
-                                            c.name.includes('โอน')
+                                        const baseCats = this.categories.filter(c =>
+                                            (c.type === tx.type || String(c.id) === String(tx.category_id)) &&
+                                            !DB.isTransferCategory(c.name)
                                         );
                                         const tree = DB.buildCategoryTree(baseCats);
                                         return tree.map(root => {
                                             if (root.children && root.children.length > 0) {
                                                 return `<optgroup label="${root.name}">
-                                                    <option value="${root.id}" ${tx.category_id === root.id ? 'selected' : ''}>${root.name}</option>
-                                                    ${root.children.map(sub => `<option value="${sub.id}" ${tx.category_id === sub.id ? 'selected' : ''}>  └ ${sub.name}</option>`).join('')}
+                                                    <option value="${root.id}" ${String(tx.category_id) === String(root.id) ? 'selected' : ''}>${root.name}</option>
+                                                    ${root.children.map(sub => `<option value="${sub.id}" ${String(tx.category_id) === String(sub.id) ? 'selected' : ''}>  └ ${sub.name}</option>`).join('')}
                                                 </optgroup>`;
                                             }
-                                            return `<option value="${root.id}" ${tx.category_id === root.id ? 'selected' : ''}>${root.name}</option>`;
+                                            return `<option value="${root.id}" ${String(tx.category_id) === String(root.id) ? 'selected' : ''}>${root.name}</option>`;
                                         }).join('');
                                     })()}
                                 </select>
@@ -1102,7 +1169,7 @@ window.TransactionsPage = {
                                 <select id="m-account" onchange="TransactionsPage.updateToAccountOptions()"
                                         class="w-full bg-transparent border-none py-1.5 text-sm font-bold text-slate-700 focus:outline-none">
                                     <option value="" data-balance="0">Select account</option>
-                                    ${sortedAccounts.map(a => `<option value="${a.id}" data-balance="${a.balance}" ${tx.account_id === a.id ? 'selected' : ''}>${a.name}</option>`).join('')}
+                                    ${sortedAccounts.map(a => accountOption(a, tx.account_name)).join('')}
                                 </select>
                             </div>
                         </div>
@@ -1121,12 +1188,13 @@ window.TransactionsPage = {
                                     <select id="m-account-to" onchange="TransactionsPage.updateToAccountOptions()"
                                             class="w-full bg-transparent border-none py-1.5 text-sm font-bold text-slate-700 focus:outline-none">
                                         <option value="" data-balance="0">Select destination</option>
-                                        ${sortedAccounts.map(a => `<option value="${a.id}" data-balance="${a.balance}" ${tx.to_account_id === a.id ? 'selected' : ''}>${a.name}</option>`).join('')}
+                                        ${toAccounts.map(a => accountOption(a, tx.to_account_name)).join('')}
                                     </select>
                                 </div>
                             </div>
                             <div class="pl-14 -mt-3 text-xs font-bold text-rose-500">
                                 <span id="m-account-to-bal-label"></span>
+                                <span id="m-card-pay-label" class="hidden ml-2 text-violet-600">จ่ายบัตรเครดิต</span>
                             </div>
                         </div>
 
@@ -1150,7 +1218,7 @@ window.TransactionsPage = {
                                 <i data-lucide="user" class="w-6 h-6"></i>
                             </div>
                             <div class="flex-1 border border-slate-200 rounded-xl px-4 py-3">
-                                <input type="text" id="m-from-to" value="${tx.from_or_to || ''}" 
+                                <input type="text" id="m-from-to" value="${this._esc(tx.from_or_to)}"  
                                        placeholder="${tx.type === 'income' ? 'From (Optional)' : 'To (Optional)'}" 
                                        class="w-full bg-transparent border-none text-sm font-medium text-slate-700 focus:outline-none">
                             </div>
@@ -1162,7 +1230,7 @@ window.TransactionsPage = {
                                 <i data-lucide="edit-3" class="w-6 h-6"></i>
                             </div>
                             <div class="flex-1 border border-slate-200 rounded-xl px-4 py-3">
-                                <input type="text" id="m-note" value="${tx.note}" placeholder="Notes (Optional)" 
+                                <input type="text" id="m-note" value="${this._esc(tx.note)}" placeholder="Notes (Optional)"  
                                        class="w-full bg-transparent border-none text-sm font-medium text-slate-700 focus:outline-none">
                             </div>
                         </div>
@@ -1203,12 +1271,16 @@ window.TransactionsPage = {
                 </div>
 
                 <!-- FOOTER BUTTONS -->
-                <div class="p-6 bg-white border-t border-slate-100 grid grid-cols-2 gap-4 shrink-0">
-                    <button onclick="TransactionsPage.closeModal()" 
+                <div class="p-6 bg-white border-t border-slate-100 grid ${tx.id ? 'grid-cols-3' : 'grid-cols-2'} gap-4 shrink-0">
+                    <button onclick="TransactionsPage.closeModal()"
                             class="py-4 border border-slate-300 rounded-full font-bold text-slate-500 hover:bg-slate-50 active:scale-95 transition-all">
                         CANCEL
                     </button>
-                    <button onclick="TransactionsPage.saveTransaction('${tx.id || ''}')" 
+                    ${tx.id ? `<button onclick="TransactionsPage.deleteTransaction('${tx.id}')"
+                            class="py-4 border border-rose-300 rounded-full font-bold text-rose-500 hover:bg-rose-50 active:scale-95 transition-all">
+                        DELETE
+                    </button>` : ''}
+                    <button id="m-save-btn" onclick="TransactionsPage.saveTransaction('${tx.id || ''}')"  
                             class="py-4 ${active.btnBg} text-white rounded-full font-bold shadow-lg active:scale-95 transition-all uppercase tracking-widest">
                         SAVE
                     </button>
@@ -1240,6 +1312,8 @@ window.TransactionsPage = {
 
         const toOpt = toSelect.options[toSelect.selectedIndex];
         const toBal = toOpt ? parseFloat(toOpt.dataset.balance || 0) : 0;
+        const cardLabel = document.getElementById('m-card-pay-label');
+        if (cardLabel) cardLabel.classList.toggle('hidden', toOpt?.dataset.card !== '1');
         const toBalLabel = document.getElementById('m-account-to-bal-label');
         if (toBalLabel) {
             toBalLabel.textContent = toSelect.value ? `(Balance: ฿${Math.round(toBal).toLocaleString()})` : '';
@@ -1316,96 +1390,73 @@ window.TransactionsPage = {
     },
 
     async saveTransaction(id) {
+        const tx = this._modalTx || {};
+        const type = this._modalType || 'expense';
         const amount = parseFloat(document.getElementById('m-amount').value);
-        const accountId = document.getElementById('m-account').value;
+        const account = document.getElementById('m-account').value;
         const date = document.getElementById('m-date').value;
         const note = document.getElementById('m-note').value;
-        const fromTo = document.getElementById('m-from-to')?.value || '';
-        let type = this._modalType || 'expense';
+        const checked = document.getElementById('m-checked')?.checked || false;
+        if (!amount || amount <= 0 || !account || !date) {
+            return Toast.show('กรุณากรอกจำนวนเงิน บัญชี และวันที่ให้ครบ', 'error');
+        }
 
+        let request;
         if (type === 'transfer') {
-            const accountToId = document.getElementById('m-account-to').value;
-            if (!amount || !accountId || !accountToId) {
-                return Toast.show('กรุณากรอกข้อมูลบัญชีต้นทางและปลายทางให้ครบถ้วน', 'error');
-            }
-            if (accountId === accountToId) {
-                return Toast.show('บัญชีต้นทางและปลายทางต้องไม่เป็นบัญชีเดียวกัน', 'error');
-            }
-
-            const fromAcc = this.accounts.find(a => a.id === accountId);
-            const toAcc = this.accounts.find(a => a.id === accountToId);
-            const transferCat = this.categories.find(c => c.name === 'Transfer between accounts');
-
-            Toast.show('กำลังบันทึก...', 'info');
-
-            // 1. หักเงิน (Expense)
-            const expenseResult = await DB.createTransaction({
-                user_id: this.userId,
-                account_id: accountId,
-                category_id: transferCat?.id || null,
-                amount: amount,
-                type: 'expense',
-                date: date,
-                note: `โอนเงินไป ${toAcc?.name || 'บัญชีปลายทาง'} ${note ? '('+note+')' : ''}`,
-                from_or_to: fromAcc?.name
+            const to = document.getElementById('m-account-to').value;
+            if (!to) return Toast.show('กรุณาเลือกบัญชีปลายทาง', 'error');
+            if (to === account) return Toast.show('บัญชีต้นทางและปลายทางต้องไม่เป็นบัญชีเดียวกัน', 'error');
+            request = DB.saveTransfer({
+                id: id || null, from: account, to, amount, note, date, date_ms: tx.date_ms, checked,
+                category: tx.category_name === 'CCARD_Monthly_Bill' ? tx.category_name : null
             });
-
-            if (expenseResult.error) return Toast.show('เกิดข้อผิดพลาดในการตัดยอด', 'error');
-
-            // 2. เพิ่มเงิน (Income)
-            const incomeResult = await DB.createTransaction({
-                user_id: this.userId,
-                account_id: accountToId,
-                category_id: transferCat?.id || null,
-                amount: amount,
-                type: 'income',
-                date: date,
-                note: `รับเงินโอนจาก ${fromAcc?.name || 'บัญชีต้นทาง'} ${note ? '('+note+')' : ''}`,
-                from_or_to: toAcc?.name
+        } else {
+            const categoryId = document.getElementById('m-category').value;
+            const category = this.categories.find(c => String(c.id) === String(categoryId));
+            if (!category) return Toast.show('กรุณาเลือกหมวดหมู่', 'error');
+            request = DB.saveEntry({
+                id: id || null, type, amount, category: category.name, account,
+                from_or_to: document.getElementById('m-from-to')?.value || '',
+                note, date, date_ms: tx.date_ms, checked
             });
-
-            if (incomeResult.error) return Toast.show('เกิดข้อผิดพลาดในการเพิ่มยอด', 'error');
-
-            Toast.show('บันทึกรายการโอนเงินสำเร็จ', 'success');
-            this.closeModal();
-            this.refresh();
-            return;
         }
 
-        const categoryId = document.getElementById('m-category').value;
-        if (!amount || !accountId || !categoryId) {
-            return Toast.show('กรุณากรอกข้อมูลให้ครบถ้วน', 'error');
-        }
-
-        const txData = { 
-            amount, account_id: accountId, category_id: categoryId, 
-            note, from_or_to: fromTo, date, type, user_id: this.userId,
-            is_checked: document.getElementById('m-checked')?.checked || false
-        };
-
+        const saveBtn = document.getElementById('m-save-btn');
+        if (saveBtn) saveBtn.disabled = true;
         try {
-            let result;
-            if (id) {
-                const oldTx = this.transactions.find(t => t.id === id);
-                result = await DB.updateTransaction(id, oldTx, txData);
-            } else {
-                result = await DB.createTransaction(txData);
-            }
-
-            if (result && result.data) {
-                Toast.show(id ? 'อัปเดตรายการสำเร็จ' : 'บันทึกรายการสำเร็จ', 'success');
-                this.closeModal();
-                this.refresh();
-            }
+            const { error } = await request;
+            if (error) return Toast.show('บันทึกไม่สำเร็จ: ' + error.message, 'error');
+            Toast.show(id ? 'อัปเดตรายการสำเร็จ' : 'บันทึกรายการสำเร็จ', 'success');
+            this.closeModal();
+            await this._afterWrite();
         } catch (err) {
-            console.error('Save error details:', err);
-            const errorMsg = err.message || 'เกิดข้อผิดพลาดในการบันทึกข้อมูล';
-            Toast.show(errorMsg, 'error');
+            console.error('Save error:', err);
+            Toast.show('บันทึกไม่สำเร็จ: ' + err.message, 'error');
+        } finally {
+            if (saveBtn) saveBtn.disabled = false;
         }
     },
 
-    deleteTransaction(_id) {
-        Toast.show('Read-only mode — ไม่สามารถลบข้อมูลได้', 'warning');
+    async deleteTransaction(id) {
+        const tx = this.transactions?.find(t => String(t.id) === String(id));
+        const isTransfer = DB.isTransferCategory(tx?.categories?.name);
+        if (!confirm(isTransfer ? 'ลบรายการโอนนี้? (จะลบทั้งฝั่งต้นทางและปลายทาง)' : 'ลบรายการนี้?')) return;
+        try {
+            const { error } = await DB.deleteEntry(id);
+            if (error) return Toast.show('ลบไม่สำเร็จ: ' + error.message, 'error');
+            Toast.show('ลบรายการแล้ว', 'success');
+            this.closeModal();
+            await this._afterWrite();
+        } catch (err) {
+            console.error('Delete error:', err);
+            Toast.show('ลบไม่สำเร็จ: ' + err.message, 'error');
+        }
+    },
+
+    async _afterWrite() {
+        const page = window.location.hash.substring(1) || 'overview';
+        if (page === 'transactions') return this.refresh();
+        await navigate(page, false);
     },
 
     handleRowClick(e, txId) {

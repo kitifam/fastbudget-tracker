@@ -157,7 +157,6 @@ window.FUND_ACCOUNTS = [
   { name: 'ST BRKB80',        type: 'stock',       source: 'yahoo',    ticker: 'BRKB80.BK',      color: '#55a630' },
 ];
 
-// Initialize sql.js and load a .bak file
 window.sqlDbFileName = '';
 
 async function getSqlJs() {
@@ -167,15 +166,6 @@ async function getSqlJs() {
     });
   }
   return window.SQL;
-}
-
-async function initSqliteFromFile(file) {
-  const SQL = await getSqlJs();
-  const buffer = await file.arrayBuffer();
-  window.sqliteTemplateBytes = new Uint8Array(buffer).slice();
-  window.sqliteDB = new SQL.Database(new Uint8Array(buffer));
-  window.sqlDbFileName = file.name;
-  return window.sqliteDB;
 }
 
 window.SUPABASE_URL = 'https://uvqvscadftgyohbbjhct.supabase.co';

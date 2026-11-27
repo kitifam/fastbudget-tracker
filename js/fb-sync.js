@@ -132,6 +132,7 @@ const FbSync = {
       const rowsByTable = await this.fetchAll(tables, cache.since);
       db.run('BEGIN');
       for (const [table, rows] of Object.entries(rowsByTable)) this.applyDelta(db, table, rows);
+      FbBackup.recomputeBalances(db);
       db.run('COMMIT');
       since = this.maxUpdatedAt(rowsByTable, cache.since);
     } else {
@@ -148,7 +149,37 @@ const FbSync = {
     }
 
     await this.saveCache(uid, meta.import_id, since, db);
+    this.state = { uid, importId: meta.import_id, since, tables };
     return { db, template, meta };
+  },
+
+  // Apply rows returned by a write RPC to the open DB and persist the cache.
+  // `since` is not advanced, so the next sync still sees changes from other devices.
+  async applyChanges(changes) {
+    const db = window.sqliteDB;
+    if (!db || !this.state) throw new Error('ยังไม่ได้โหลดข้อมูลออนไลน์');
+    db.run('BEGIN');
+    for (const [table, rows] of Object.entries(changes || {})) this.applyDelta(db, table, rows);
+    db.run('COMMIT');
+    await this.saveCache(this.state.uid, this.state.importId, this.state.since, db);
+  },
+
+  // Pull changes from other devices into the open DB.
+  async sync() {
+    const db = window.sqliteDB;
+    if (!db || !this.state) return 0;
+    const meta = await this.getMeta();
+    if (!meta || meta.import_id !== this.state.importId) return -1;
+    const rowsByTable = await this.fetchAll(this.state.tables, this.state.since);
+    const total = Object.values(rowsByTable).reduce((n, rows) => n + rows.length, 0);
+    if (!total) return 0;
+    db.run('BEGIN');
+    for (const [table, rows] of Object.entries(rowsByTable)) this.applyDelta(db, table, rows);
+    FbBackup.recomputeBalances(db);
+    db.run('COMMIT');
+    this.state.since = this.maxUpdatedAt(rowsByTable, this.state.since);
+    await this.saveCache(this.state.uid, this.state.importId, this.state.since, db);
+    return total;
   },
 
   tablesOf(SQL, template) {
