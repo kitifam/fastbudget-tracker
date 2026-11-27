@@ -1,5 +1,5 @@
 // Bump เมื่อ deploy version ใหม่ -- ให้ตรงกับ AppConfig.version ใน js/config.js
-const CACHE_NAME = "fastbudget-pwa-v5.2.2";
+const CACHE_NAME = "fastbudget-pwa-v5.2.3";
 const APP_SHELL = [
   "./", // index.html
   "./dashboard.html",
@@ -16,7 +16,7 @@ const APP_SHELL = [
   // Critical CDN assets for offline functionality
   "https://cdn.tailwindcss.com",
   "https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.js",
-  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
+  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
 ];
 
 self.addEventListener("install", (event) => {
@@ -43,6 +43,10 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") {
+    return;
+  }
+
+  if (new URL(event.request.url).hostname.endsWith(".supabase.co")) {
     return;
   }
 

@@ -160,12 +160,24 @@ window.FUND_ACCOUNTS = [
 // Initialize sql.js and load a .bak file
 window.sqlDbFileName = '';
 
+async function getSqlJs() {
+  if (!window.SQL) {
+    window.SQL = await initSqlJs({
+      locateFile: (f) => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${f}`
+    });
+  }
+  return window.SQL;
+}
+
 async function initSqliteFromFile(file) {
-  const SQL = await initSqlJs({
-    locateFile: (f) => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${f}`
-  });
+  const SQL = await getSqlJs();
   const buffer = await file.arrayBuffer();
+  window.sqliteTemplateBytes = new Uint8Array(buffer).slice();
   window.sqliteDB = new SQL.Database(new Uint8Array(buffer));
   window.sqlDbFileName = file.name;
   return window.sqliteDB;
 }
+
+window.SUPABASE_URL = 'https://uvqvscadftgyohbbjhct.supabase.co';
+window.SUPABASE_KEY = 'sb_publishable_Arq9KNyijukfSpVLyYgtHA_n2j3gbXx';
+window.sb = window.supabase ? window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_KEY) : null;

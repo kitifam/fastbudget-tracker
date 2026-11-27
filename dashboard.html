@@ -37,12 +37,19 @@
         <i data-lucide="database" class="w-8 h-8 text-white"></i>
       </div>
       <h1 class="text-2xl font-bold text-slate-800 mb-2" data-app-name>FastBudget Tracker</h1>
-      <p class="text-slate-500 text-sm mb-6">เลือกไฟล์ FastBudget Database (.bak) เพื่อเริ่มต้น</p>
+      <p id="db-picker-hint" class="text-slate-500 text-sm mb-6">เข้าสู่ระบบเพื่อใช้ข้อมูลออนไลน์ หรือเปิดไฟล์ .bak ดูแบบออฟไลน์</p>
+
+      <button id="picker-login-btn" onclick="toggleAuth()"
+        class="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-3 rounded-xl font-medium transition-colors shadow-sm active:scale-[0.98] mb-3">
+        <i data-lucide="log-in" class="w-5 h-5"></i>
+        เข้าสู่ระบบ
+      </button>
+      <br>
 
       <label for="db-file-input"
         class="inline-flex items-center gap-2 bg-blue-500 hover:bg-blue-600 text-white px-6 py-3 rounded-xl font-medium cursor-pointer transition-colors shadow-sm active:scale-[0.98]">
         <i data-lucide="folder-open" class="w-5 h-5"></i>
-        เลือกไฟล์ .bak
+        <span id="db-picker-file-label">เปิดไฟล์ .bak (ออฟไลน์)</span>
       </label>
       <input id="db-file-input" type="file" accept=".bak,.db,.sqlite,.sqlite3" class="hidden">
 
@@ -68,29 +75,7 @@
       </div>
       <div id="db-error" class="hidden mt-4 text-sm text-red-500 bg-red-50 rounded-lg px-4 py-3"></div>
 
-      <p class="text-xs text-slate-400 mt-6">ไฟล์จะถูกอ่านเฉพาะในเซสชันนี้เท่านั้น ไม่มีการอัปโหลดข้อมูล</p>
-    </div>
-  </div>
-
-  <!-- ===== PWA INSTALL BANNER ===== -->
-  <div id="pwa-install-banner"
-    class="hidden fixed bottom-0 left-0 right-0 z-[300] p-3 safe-area-pb">
-    <div class="max-w-lg mx-auto bg-slate-800 text-white rounded-2xl shadow-2xl px-4 py-3 flex items-center gap-3">
-      <div class="w-9 h-9 rounded-xl bg-blue-500 flex items-center justify-center flex-shrink-0">
-        <i data-lucide="smartphone" class="w-5 h-5 text-white"></i>
-      </div>
-      <div class="flex-1 min-w-0">
-        <p class="text-sm font-semibold leading-tight">ติดตั้ง FastBudget</p>
-        <p class="text-[11px] text-slate-400 leading-tight mt-0.5">เพิ่มลงหน้าจอหลักเพื่อใช้งานได้ทันที</p>
-      </div>
-      <button id="pwa-install-btn"
-        class="flex-shrink-0 bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors">
-        ติดตั้ง
-      </button>
-      <button id="pwa-dismiss-btn"
-        class="flex-shrink-0 p-1.5 text-slate-400 hover:text-white transition-colors rounded-lg">
-        <i data-lucide="x" class="w-4 h-4"></i>
-      </button>
+      <p id="db-picker-note" class="text-xs text-slate-400 mt-6">โหมดออฟไลน์: ไฟล์จะถูกอ่านเฉพาะในเซสชันนี้เท่านั้น ไม่มีการอัปโหลดข้อมูล</p>
     </div>
   </div>
 
@@ -122,9 +107,9 @@
     <!-- Logo -->
     <div class="p-5 border-b border-slate-100">
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl overflow-hidden shadow-lg flex-shrink-0">
+        <button onclick="installPwa()" title="ติดตั้ง FastBudget" class="w-9 h-9 rounded-xl overflow-hidden shadow-lg flex-shrink-0">
           <img src="./icons/logo192.png" class="w-full h-full object-cover" alt="logo">
-        </div>
+        </button>
         <span class="font-bold text-slate-800" data-app-fullname>FastBudget Tracker</span>
       </div>
     </div>
@@ -174,14 +159,48 @@
         </div>
         <div class="flex-1 min-w-0">
           <p id="db-file-name" class="text-xs font-medium text-slate-700 truncate">FastBudget DB</p>
-          <p class="text-[10px] text-slate-400">Read-only mode</p>
+          <p id="db-mode" class="text-[10px] text-slate-400">Read-only mode</p>
         </div>
+        <button onclick="exportFbBackup()" class="p-1.5 hover:bg-slate-100 rounded-lg transition-colors group" title="Export .bak สำหรับ Fast Budget">
+          <i data-lucide="download" class="w-4 h-4 text-slate-400 group-hover:text-blue-500"></i>
+        </button>
         <button onclick="showDbPicker()" class="p-1.5 hover:bg-slate-100 rounded-lg transition-colors group" title="เปลี่ยนไฟล์ DB">
           <i data-lucide="folder-open" class="w-4 h-4 text-slate-400 group-hover:text-blue-500"></i>
         </button>
       </div>
+      <div class="flex items-center gap-3 px-3 py-2">
+        <div class="w-9 h-9 rounded-full bg-emerald-100 flex items-center justify-center flex-shrink-0">
+          <i data-lucide="cloud" class="w-4 h-4 text-emerald-600"></i>
+        </div>
+        <p id="auth-status" class="flex-1 min-w-0 text-xs text-slate-500 truncate">ยังไม่ได้เข้าสู่ระบบ</p>
+        <button id="auth-btn" onclick="toggleAuth()" class="p-1.5 hover:bg-slate-100 rounded-lg transition-colors group" title="เข้าสู่ระบบ">
+          <i data-lucide="log-in" class="w-4 h-4 text-slate-400 group-hover:text-blue-500"></i>
+        </button>
+      </div>
     </div>
   </aside>
+
+  <!-- ========== LOGIN MODAL ========== -->
+  <div id="login-modal" class="hidden fixed inset-0 z-[250] flex items-center justify-center bg-slate-900/60 p-4">
+    <form id="login-form" class="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 space-y-4">
+      <h2 class="text-lg font-semibold text-slate-800">เข้าสู่ระบบ</h2>
+      <button type="button" onclick="loginWithGoogle()"
+        class="w-full flex items-center justify-center gap-2 border border-slate-200 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+        <svg class="w-4 h-4" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+        เข้าสู่ระบบด้วย Google
+      </button>
+      <p class="text-center text-xs text-slate-400">หรือใช้ email + password</p>
+      <input id="login-email" type="email" required autocomplete="username" placeholder="Email"
+        class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+      <input id="login-password" type="password" required autocomplete="current-password" placeholder="Password"
+        class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+      <p id="login-error" class="hidden text-xs text-red-500"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="hideLogin()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">ยกเลิก</button>
+        <button id="login-submit" type="submit" class="px-4 py-2 text-sm font-medium text-white bg-blue-500 hover:bg-blue-600 rounded-lg">เข้าสู่ระบบ</button>
+      </div>
+    </form>
+  </div>
 
   <!-- ========== MAIN CONTENT ========== -->
   <main class="lg:ml-60 pt-14 lg:pt-0 min-h-screen transition-all duration-300">
@@ -208,7 +227,8 @@
   <script src="https://cdn.jsdelivr.net/npm/recharts@2.1.12/umd/Recharts.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
 
-  <script src="js/config.js?v=9"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+  <script src="js/config.js?v=12"></script>
   <script>
     if (window.AppConfig) {
       document.title = window.AppConfig.fullName;
@@ -217,9 +237,11 @@
     }
   </script>
   <script src="js/toast.js?v=2"></script>
-  <script src="js/auth.js?v=2"></script>
+  <script src="js/auth.js?v=4"></script>
   <script src="js/transaction-rules.js?v=1"></script>
   <script src="js/db.js?v=18"></script>
+  <script src="js/fb-backup.js?v=1"></script>
+  <script src="js/fb-sync.js?v=1"></script>
   <script src="js/components/transactions.js?v=6"></script>
   <script src="js/components/accounts.js?v=8"></script>
   <script src="js/components/investments.js?v=16"></script>
@@ -248,6 +270,21 @@
       document.getElementById('db-picker-overlay').classList.add('hidden');
     }
 
+    function exportFbBackup() {
+      if (!window.sqliteDB || !window.sqliteTemplateBytes) {
+        return Toast.show('ยังไม่ได้เปิดไฟล์ .bak', 'warning');
+      }
+      try {
+        const data = FbBackup.readAll(window.sqliteDB);
+        const bytes = FbBackup.build(window.SQL, window.sqliteTemplateBytes, data);
+        FbBackup.download(bytes, FbBackup.fileName());
+        Toast.show('Export .bak สำเร็จ', 'success');
+      } catch (err) {
+        console.error('Export error:', err);
+        Toast.show('Export ไม่สำเร็จ: ' + err.message, 'error');
+      }
+    }
+
     document.getElementById('db-file-input').addEventListener('change', async function(e) {
       const file = e.target.files[0];
       if (!file) return;
@@ -262,6 +299,11 @@
       if (window.lucide) lucide.createIcons();
 
       try {
+        if (await Auth.getOnlineSession()) {
+          await importBakOnline(file, loadingText);
+          this.value = '';
+          return;
+        }
         loadingText.textContent = `กำลังอ่านไฟล์ ${file.name}...`;
         await initSqliteFromFile(file);
 
@@ -278,6 +320,69 @@
       // Reset input so same file can be selected again
       this.value = '';
     });
+
+    // ===================================================
+    // Online mode (Supabase)
+    // ===================================================
+
+    let onlineState = 'off';
+
+    function setPickerMode(online) {
+      document.getElementById('picker-login-btn').classList.toggle('hidden', online);
+      document.getElementById('db-picker-file-label').textContent = online ? 'Import ไฟล์ .bak ขึ้นออนไลน์' : 'เปิดไฟล์ .bak (ออฟไลน์)';
+      document.getElementById('db-picker-note').textContent = online
+        ? 'Import จะแทนที่ข้อมูลออนไลน์ทั้งหมด (สำรองข้อมูลเดิมไว้ให้อัตโนมัติ)'
+        : 'โหมดออฟไลน์: ไฟล์จะถูกอ่านเฉพาะในเซสชันนี้เท่านั้น ไม่มีการอัปโหลดข้อมูล';
+    }
+
+    function showPickerStatus(text, isError = false) {
+      document.getElementById('db-picker-overlay').classList.remove('hidden');
+      document.getElementById('db-loading').classList.toggle('hidden', isError || !text);
+      document.getElementById('db-loading-text').textContent = text || '';
+      const errorEl = document.getElementById('db-error');
+      errorEl.classList.toggle('hidden', !isError);
+      if (isError) errorEl.textContent = text;
+      lucide.createIcons();
+    }
+
+    async function startOnline() {
+      onlineState = 'loading';
+      setPickerMode(true);
+      showPickerStatus('กำลังเชื่อมต่อข้อมูลออนไลน์...');
+      try {
+        const SQL = await getSqlJs();
+        const result = await FbSync.load(SQL, showPickerStatus);
+        if (!result) {
+          onlineState = 'empty';
+          document.getElementById('db-picker-hint').textContent = 'ยังไม่มีข้อมูลออนไลน์ เลือกไฟล์ .bak เพื่อ import ครั้งแรก';
+          return showPickerStatus('');
+        }
+        window.sqliteDB = result.db;
+        window.sqliteTemplateBytes = result.template;
+        window.sqlDbFileName = result.meta.source_file || 'Online';
+        document.getElementById('db-file-name').textContent = window.sqlDbFileName;
+        document.getElementById('db-mode').textContent = 'Online (Supabase)';
+        onlineState = 'ready';
+        hideDbPicker();
+        await initApp();
+      } catch (err) {
+        console.error('Online load error:', err);
+        onlineState = 'error';
+        showPickerStatus('โหลดข้อมูลออนไลน์ไม่สำเร็จ: ' + err.message, true);
+      }
+    }
+
+    async function importBakOnline(file, loadingText) {
+      const ok = confirm(`Import "${file.name}" ขึ้นออนไลน์?
+
+ข้อมูลออนไลน์เดิมจะถูกแทนที่ทั้งหมด (มีการสำรองไว้ใน Supabase Storage ก่อน)`);
+      if (!ok) return showPickerStatus('');
+      const SQL = await getSqlJs();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const result = await FbSync.importBak(SQL, bytes, file.name, text => { loadingText.textContent = text; });
+      Toast.show(`Import สำเร็จ ${result.total.toLocaleString()} แถว`, 'success');
+      await startOnline();
+    }
 
     // ===================================================
     // App Init
@@ -488,40 +593,71 @@
       lucide.createIcons();
     }
 
-    (function() {
-      const banner = document.getElementById('pwa-install-banner');
-      const installBtn = document.getElementById('pwa-install-btn');
-      const dismissBtn = document.getElementById('pwa-dismiss-btn');
-
-      function showBanner() {
-        if (sessionStorage.getItem('pwa-banner-dismissed')) return;
-        banner.classList.remove('hidden');
-        lucide.createIcons();
+    window.installPwa = async function() {
+      const prompt = window.PWAInstallPrompt?.event;
+      if (!prompt) {
+        return Toast.show('ติดตั้งแล้ว หรือเบราว์เซอร์นี้ไม่รองรับ (iPhone: Share > Add to Home Screen)', 'info');
       }
+      prompt.prompt();
+      const { outcome } = await prompt.userChoice;
+      if (outcome === 'accepted') window.PWAInstallPrompt.event = null;
+    };
 
-      if (window.PWAInstallPrompt?.canInstall) {
-        showBanner();
+    function hideLogin() {
+      document.getElementById('login-modal').classList.add('hidden');
+    }
+
+    async function toggleAuth() {
+      if (await Auth.getOnlineSession()) {
+        await Auth.signOut();
+        return Toast.show('ออกจากระบบแล้ว', 'info');
       }
-      window.addEventListener('pwa-install-available', showBanner);
+      document.getElementById('login-error').classList.add('hidden');
+      document.getElementById('login-modal').classList.remove('hidden');
+      document.getElementById('login-email').focus();
+    }
 
-      installBtn.addEventListener('click', async () => {
-        const prompt = window.PWAInstallPrompt?.event;
-        if (!prompt) return;
-        banner.classList.add('hidden');
-        prompt.prompt();
-        const { outcome } = await prompt.userChoice;
-        if (outcome === 'accepted') {
-          window.PWAInstallPrompt.event = null;
-        }
-      });
+    async function loginWithGoogle() {
+      try {
+        await Auth.signInWithGoogle();
+      } catch (err) {
+        const errorEl = document.getElementById('login-error');
+        errorEl.textContent = err.message;
+        errorEl.classList.remove('hidden');
+      }
+    }
 
-      dismissBtn.addEventListener('click', () => {
-        banner.classList.add('hidden');
-        sessionStorage.setItem('pwa-banner-dismissed', '1');
-      });
+    function renderAuthStatus(session) {
+      const email = session?.user?.email;
+      document.getElementById('auth-status').textContent = email || 'ยังไม่ได้เข้าสู่ระบบ';
+      const btn = document.getElementById('auth-btn');
+      btn.title = email ? 'ออกจากระบบ' : 'เข้าสู่ระบบ';
+      btn.innerHTML = `<i data-lucide="${email ? 'log-out' : 'log-in'}" class="w-4 h-4 text-slate-400 group-hover:text-blue-500"></i>`;
+      lucide.createIcons();
+    }
 
-      window.addEventListener('pwa-install-changed', () => banner.classList.add('hidden'));
-    })();
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const submit = document.getElementById('login-submit');
+      const errorEl = document.getElementById('login-error');
+      submit.disabled = true;
+      try {
+        await Auth.signIn(document.getElementById('login-email').value.trim(), document.getElementById('login-password').value);
+        hideLogin();
+        Toast.show('เข้าสู่ระบบสำเร็จ', 'success');
+      } catch (err) {
+        errorEl.textContent = err.message;
+        errorEl.classList.remove('hidden');
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
+    Auth.onChange(session => {
+      renderAuthStatus(session);
+      if (session && onlineState === 'off') setTimeout(startOnline, 0);
+      if (!session && onlineState !== 'off') location.reload();
+    });
 
     window.copyAndroidPath = async function() {
       const path = 'Android/data/com.bloahgard.easybudget/files/Backup/';
