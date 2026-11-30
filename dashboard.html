@@ -263,7 +263,9 @@
       } catch (err) {
         console.error('Online load error:', err);
         onlineState = 'error';
-        showPickerStatus('โหลดข้อมูลออนไลน์ไม่สำเร็จ: ' + err.message, true);
+        hideDbPicker();
+        Toast.show('โหลดข้อมูลออนไลน์ไม่สำเร็จ: ' + err.message, 'error');
+        await initApp();
       }
     }
 

@@ -1,8 +1,18 @@
 # Roadmap: FastBudget Tracker v5.2 -> บันทึกออนไลน์ (Supabase) + Import/Export .bak
 
-อัปเดตล่าสุด: 2026-11-27 (P4)
+อัปเดตล่าสุด: 2026-11-27 (หยุดที่ P5a รอทดสอบ)
 
 วิธีทำต่อ: เปิด Claude Code ในโฟลเดอร์นี้ แล้วพิมพ์ "อ่าน ROADMAP_ONLINE.md แล้วทำเฟสถัดไปต่อ"
+
+## จุดที่หยุดไว้ (2026-11-27)
+- commit ล่าสุด `555021a` (P5a จัดการบัญชี+บัตร) **ยังไม่ได้ push** -> Vercel ยังเป็น `6b4b614`
+  - push เอง: `cd "D:\00_SourceCode\00_AI_App\Fastbudget Tracker v5.2"` แล้ว `git push origin main`
+- งานถัดไปตามลำดับ:
+  1. push แล้วทดสอบ P5a (Settings > บัญชี/บัตรเครดิต): Export .bak ก่อน > เพิ่ม `Test Acc` ยอดเริ่ม 100 > เปลี่ยนชื่อ > โอนเข้า 1 รายการ > เปลี่ยนชื่ออีกครั้ง ดูรายการใช้ชื่อใหม่ > ลองลบ (ต้องถูกปฏิเสธ) > ลบรายการโอน แล้วลบบัญชี
+  2. ให้ Claude ตรวจแถวใน Supabase (read-only) และ Export > restore ในแอป Fast Budget ดูว่ารายการเก่ายังผูกกับชื่อใหม่
+  3. P5b จัดการหมวดหมู่ (ดูหัวข้อ P5)
+  4. P5 ที่เหลือ: template, scheduled, budget แล้วงานปรับปรุงจากแผนเดิม
+- ผู้ใช้ยังต้องปิด Supabase > Authentication > "Allow new users to sign up"
 
 ## เป้าหมาย
 - บันทึก รายรับ / รายจ่าย / โอนเงิน / จ่ายบัตรเครดิต ได้แบบแอป Fast Budget (APK 7.1.5)
