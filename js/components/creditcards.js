@@ -69,6 +69,10 @@ const CreditCardsPage = {
 
     return `
         <div class="page-transition">
+          <!-- Mobile header -->
+          <div class="lg:hidden bg-blue-600 -mx-2 sm:-mx-4 md:-mx-6 -mt-2 sm:-mt-4 md:-mt-6 px-4 py-3 mb-5 flex items-center justify-between shadow-md">
+            <h1 class="text-white font-bold text-lg">Credit Cards</h1>
+          </div>
           ${this._renderSummary(totalLimit, totalUsed, totalAvail)}
 
           <div class="flex flex-col gap-4">

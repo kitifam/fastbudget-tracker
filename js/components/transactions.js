@@ -29,6 +29,7 @@ window.TransactionsPage = {
         page: 1,
         perPage: 50,
         selectedYear: new Date().getFullYear(),
+        selectedMonth: new Date().getMonth(),
         showSearch: false,
         sortBy: 'date',
         ascending: false,
@@ -76,12 +77,14 @@ window.TransactionsPage = {
 
         if (this._isFabOpen) {
             menu?.classList.remove('hidden');
+            menu?.classList.add('flex');
             backdrop?.classList.remove('hidden');
             mainBtn?.classList.add('bg-blue-500');
             mainBtn?.classList.remove('bg-purple-600');
             if (iconContainer) iconContainer.innerHTML = '<i data-lucide="x" class="w-8 h-8 md:w-9 md:h-9 scale-110"></i>';
         } else {
             menu?.classList.add('hidden');
+            menu?.classList.remove('flex');
             backdrop?.classList.add('hidden');
             mainBtn?.classList.remove('bg-blue-500');
             mainBtn?.classList.add('bg-purple-600');
@@ -162,15 +165,15 @@ window.TransactionsPage = {
           <!-- Filter / Period Info -->
           ${(!this.filters.dateFrom && !this.filters.dateTo) ? `
           <div class="bg-blue-500 py-2 flex items-center justify-between px-6 text-white text-lg font-bold shadow-sm">
-            <button onclick="TransactionsPage.changeYear(-1)" class="hover:bg-black/10 p-1 rounded transition-all active:scale-90">
+            <button onclick="TransactionsPage.changeMonth(-1)" class="hover:bg-black/10 p-1 rounded transition-all active:scale-90">
               <i data-lucide="chevron-left" class="w-6 h-6"></i>
             </button>
-            <button onclick="TransactionsPage.toggleAllYears()" 
+            <button onclick="TransactionsPage.toggleAllYears()"
                     class="px-4 py-1.5 hover:bg-black/10 rounded-xl transition-all active:scale-95 flex items-center gap-2">
-              <span>${this.filters.selectedYear === 'all' ? 'ทุกปี (ทั้งหมด)' : this.filters.selectedYear}</span>
+              <span>${this.filters.selectedYear === 'all' ? 'ทุกปี (ทั้งหมด)' : this._monthLabel()}</span>
               <i data-lucide="layers" class="w-4 h-4 opacity-70"></i>
             </button>
-            <button onclick="TransactionsPage.changeYear(1)" class="hover:bg-black/10 p-1 rounded transition-all active:scale-90">
+            <button onclick="TransactionsPage.changeMonth(1)" class="hover:bg-black/10 p-1 rounded transition-all active:scale-90">
               <i data-lucide="chevron-right" class="w-6 h-6"></i>
             </button>
           </div>
@@ -194,34 +197,31 @@ window.TransactionsPage = {
             ${this._renderList()}
           </div>
 
-          <!-- FAB removed (read-only mode) -->
-          <div class="hidden">
-            <div id="fab-menu" class="hidden">
-                <button onclick="TransactionsPage.handleQuickAdd('transfer')" class="hidden">
-                  <span></span>
-                  <div class="w-14 h-14 rounded-2xl bg-blue-500 text-white flex items-center justify-center shadow-lg group-hover:bg-blue-600 group-hover:shadow-blue-200 transition-all duration-200">
-                    <i data-lucide="arrow-right-left" class="w-7 h-7"></i>
-                  </div>
-                </button>
-                
-                <!-- 2. Income -->
+          <!-- FAB Backdrop -->
+          <div id="fab-backdrop" class="hidden fixed inset-0 bg-slate-900/20 z-30"
+            onclick="TransactionsPage.toggleQuickAddMenu(false)"></div>
+
+          <!-- FAB Container -->
+          <div class="fixed bottom-6 right-5 z-40 flex flex-col items-end gap-3">
+            <div id="fab-menu" class="hidden flex-col items-end gap-3">
+                <!-- Income -->
                 <button onclick="TransactionsPage.handleQuickAdd('income')"
                   class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
                   <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-emerald-500 group-hover:text-white transition-all duration-200">
-                    Income
+                    รายรับ
                   </span>
-                  <div class="w-14 h-14 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-lg group-hover:bg-emerald-600 group-hover:shadow-emerald-200 transition-all duration-200">
+                  <div class="w-14 h-14 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-lg group-hover:bg-emerald-600 transition-all duration-200">
                     <i data-lucide="plus" class="w-8 h-8"></i>
                   </div>
                 </button>
 
-                <!-- 3. Expense -->
+                <!-- Expense -->
                 <button onclick="TransactionsPage.handleQuickAdd('expense')"
                   class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
                   <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-rose-500 group-hover:text-white transition-all duration-200">
-                    Expense
+                    รายจ่าย
                   </span>
-                  <div class="w-14 h-14 rounded-2xl bg-rose-500 text-white flex items-center justify-center shadow-lg group-hover:bg-rose-600 group-hover:shadow-rose-200 transition-all duration-200">
+                  <div class="w-14 h-14 rounded-2xl bg-rose-500 text-white flex items-center justify-center shadow-lg group-hover:bg-rose-600 transition-all duration-200">
                     <i data-lucide="minus" class="w-8 h-8"></i>
                   </div>
                 </button>
@@ -234,10 +234,6 @@ window.TransactionsPage = {
                 <i data-lucide="plus" class="w-8 h-8 md:w-9 md:h-9"></i>
               </span>
             </button>
-
-            <!-- Backdrop overlay -->
-            <div id="fab-backdrop" class="hidden fixed inset-0 bg-slate-900/20 backdrop-blur-[2px] z-[-1] transition-opacity"
-              onclick="TransactionsPage.toggleQuickAddMenu(false)"></div>
           </div>
         </div>
       `;
@@ -469,7 +465,9 @@ window.TransactionsPage = {
 
     toggleAllYears() {
         if (this.filters.selectedYear === 'all') {
-            this.filters.selectedYear = new Date().getFullYear();
+            const now = new Date();
+            this.filters.selectedYear = now.getFullYear();
+            this.filters.selectedMonth = now.getMonth();
         } else {
             this.filters.selectedYear = 'all';
         }
@@ -477,20 +475,42 @@ window.TransactionsPage = {
         this.refresh();
     },
 
-    changeYear(offset) {
+    changeMonth(offset) {
         if (this.filters.selectedYear === 'all') {
-            this.filters.selectedYear = new Date().getFullYear();
+            const now = new Date();
+            this.filters.selectedYear = now.getFullYear();
+            this.filters.selectedMonth = now.getMonth();
         } else {
-            this.filters.selectedYear += offset;
+            let m = this.filters.selectedMonth + offset;
+            let y = this.filters.selectedYear;
+            if (m < 0) { m = 11; y--; }
+            else if (m > 11) { m = 0; y++; }
+            this.filters.selectedMonth = m;
+            this.filters.selectedYear = y;
         }
         this.filters.page = 1;
         this.refresh();
     },
 
+    _monthLabel() {
+        const d = new Date(this.filters.selectedYear, this.filters.selectedMonth, 1);
+        return d.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
+    },
+
     async _loadTransactions() {
         const isAllYears = this.filters.selectedYear === 'all';
-        const queryDateFrom = this.filters.dateFrom || (isAllYears ? null : `${this.filters.selectedYear}-01-01`);
-        const queryDateTo = this.filters.dateTo || (isAllYears ? null : `${this.filters.selectedYear}-12-31`);
+        let queryDateFrom, queryDateTo;
+        if (this.filters.dateFrom || this.filters.dateTo) {
+            queryDateFrom = this.filters.dateFrom;
+            queryDateTo = this.filters.dateTo;
+        } else if (!isAllYears) {
+            const y = this.filters.selectedYear;
+            const m = this.filters.selectedMonth;
+            const pad = n => String(n).padStart(2, '0');
+            const lastDay = new Date(y, m + 1, 0).getDate();
+            queryDateFrom = `${y}-${pad(m + 1)}-01`;
+            queryDateTo = `${y}-${pad(m + 1)}-${pad(lastDay)}`;
+        }
 
         // Balance today = sum of current account balances (bank accounts only)
         const allAccounts = await DB.getAccounts(this.userId);

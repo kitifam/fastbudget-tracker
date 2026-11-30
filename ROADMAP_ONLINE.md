@@ -1,18 +1,15 @@
-# Roadmap: FastBudget Tracker v5.2 -> บันทึกออนไลน์ (Supabase) + Import/Export .bak
+# Roadmap: FastBudget Online v1.0 -> บันทึกออนไลน์ (Supabase) + Import/Export .bak
 
-อัปเดตล่าสุด: 2026-11-27 (หยุดที่ P5a รอทดสอบ)
+อัปเดตล่าสุด: 2026-11-30 (Mobile UI P1-P5 + เปลี่ยนชื่อโปรแกรม เสร็จยังไม่ commit)
 
 วิธีทำต่อ: เปิด Claude Code ในโฟลเดอร์นี้ แล้วพิมพ์ "อ่าน ROADMAP_ONLINE.md แล้วทำเฟสถัดไปต่อ"
 
-## จุดที่หยุดไว้ (2026-11-27)
-- commit ล่าสุด `555021a` (P5a จัดการบัญชี+บัตร) **ยังไม่ได้ push** -> Vercel ยังเป็น `6b4b614`
-  - push เอง: `cd "D:\00_SourceCode\00_AI_App\Fastbudget Tracker v5.2"` แล้ว `git push origin main`
-- งานถัดไปตามลำดับ:
-  1. push แล้วทดสอบ P5a (Settings > บัญชี/บัตรเครดิต): Export .bak ก่อน > เพิ่ม `Test Acc` ยอดเริ่ม 100 > เปลี่ยนชื่อ > โอนเข้า 1 รายการ > เปลี่ยนชื่ออีกครั้ง ดูรายการใช้ชื่อใหม่ > ลองลบ (ต้องถูกปฏิเสธ) > ลบรายการโอน แล้วลบบัญชี
-  2. ให้ Claude ตรวจแถวใน Supabase (read-only) และ Export > restore ในแอป Fast Budget ดูว่ารายการเก่ายังผูกกับชื่อใหม่
-  3. P5b จัดการหมวดหมู่ (ดูหัวข้อ P5)
-  4. P5 ที่เหลือ: template, scheduled, budget แล้วงานปรับปรุงจากแผนเดิม
+## จุดที่หยุดไว้ (2026-11-30)
+- commit ล่าสุดที่ push แล้ว: `0ae76bd` (P5b หมวดหมู่)
+- โค้ดในเครื่องที่ยังไม่ commit: Mobile UI P1-P5 + เปลี่ยนชื่อโปรแกรม (ดู P6 ด้านล่าง)
+  - commit เอง: `cd "D:\00_SourceCode\00_AI_App\Fastbudget Tracker v5.2"` แล้ว `git add -A && git commit -m "feat: mobile UI improvements + rename to FastBudget Online v1.0"`
 - ผู้ใช้ยังต้องปิด Supabase > Authentication > "Allow new users to sign up"
+- กำลังจะเปลี่ยนชื่อโฟลเดอร์ -> เปิด Claude Code session ใหม่จากโฟลเดอร์ใหม่
 
 ## เป้าหมาย
 - บันทึก รายรับ / รายจ่าย / โอนเงิน / จ่ายบัตรเครดิต ได้แบบแอป Fast Budget (APK 7.1.5)
@@ -98,8 +95,13 @@
 - [x] ปุ่ม Export ในหน้า Settings ใช้ `FbBackup.build()` กับ template จาก Storage + ข้อมูลออนไลน์ล่าสุด (ไม่รวมแถวที่ลบ, คำนวณยอดใหม่)
 - [x] ผู้ใช้ Export แล้ว restore ในแอป Fast Budget บนมือถือ รายการที่บันทึกจากเว็บเปิดในแอปได้ (2026-11-27)
 
-### P5 ฟีเจอร์เสริม - ยังไม่เริ่ม
-- [ ] Template รายการ, scheduled, budget
+### P5 ฟีเจอร์เสริม
+- [x] P5c Template, Schedules, Budgets (โค้ดเสร็จ รอผู้ใช้ทดสอบ)
+  - `supabase/schema_p5c.sql` (apply แล้ว): `fb_save_schedule`, `fb_delete_schedule`, `fb_save_budget`, `fb_delete_budget`, `fb_save_recurrent`, `fb_delete_recurrent`
+  - `js/db.js`: `getCategoriesByType`, `_getDateRange`, `getSchedules`, `getBudgets`, `getRecurrent` (จาก sqlite), และ CRUD methods ผ่าน RPC
+  - `js/components/templates.js` (ใหม่): TemplatesPage สำหรับ recurrent_income_or_expense
+  - `dashboard.html`: nav + route cases + script tags สำหรับ Schedules, Budgets, Templates
+  - หมายเหตุ: budget.repeat/period mapping: 0=monthly,1=yearly,2=weekly; scheduled_transaction.period: 0=daily,1=weekly,2=monthly,3=yearly
 - [x] P5a จัดการบัญชี + บัตรเครดิต (โค้ดเสร็จ รอผู้ใช้ทดสอบจริง)
   - `supabase/schema_p5a.sql` (apply แล้ว): `fb_save_account`, `fb_save_card`, `fb_delete_account`
   - เปลี่ยนชื่อ = แก้ตามใน income_or_expense.account, from_or_to (เฉพาะโอน/จ่ายบัตร), credit_cards.associated_account, scheduled/recurrent (account, from_or_to), account_values_cache, debts, pending_conf_trs, budget.account (list ", "); ไม่แตะ notes
@@ -114,15 +116,29 @@
   - ลบได้เฉพาะหมวดที่ไม่มีรายการอ้างอิง; ลบแม่จะลบลูกทั้งหมดด้วย (ถ้าไม่มีรายการ)
   - UI: Settings card "หมวดหมู่" แบบ Expense/Income tabs, hierarchy แม่-ลูก, เพิ่ม/แก้/ลบ
 
+### P6 Mobile UI + เปลี่ยนชื่อโปรแกรม - เสร็จ ยังไม่ commit
+- [x] ศึกษา UI ของแอป Fast Budget Android 7.1.5 ผ่าน ADB screenshot + uiautomator dump
+- [x] P6-1 FAB speed-dial re-enable: `js/components/transactions.js` v8→v9; fixed z-index (z-30/z-40); toggle `flex` class คู่กับ `hidden`; ปุ่ม รายรับ/รายจ่าย
+- [x] P6-2 Dynamic mobile header title: `dashboard.html` เพิ่ม `id="mobile-page-title"` + `navigate()` อัปเดต title จาก `_pageTitles` map
+- [x] P6-3 Month navigation: `transactions.js` เพิ่ม `filters.selectedMonth`, `changeMonth()`, `_monthLabel()`, `toggleAllYears()` อัปเดต; แถบ `< พ.ย. 2569 >` บน Transactions
+- [x] P6-4 Blue page headers บนมือถือ: `accounts.js` v9→v10, `creditcards.js` v7→v8, `budgets.js` v1→v2, `schedules.js` v1→v2, `templates.js` v1→v2 (pattern: `lg:hidden bg-blue-600 ...`)
+- [x] P6-5 Bottom-sheet form: ทำงานแล้วในแอป (ไม่ต้องแก้)
+- [x] เปลี่ยนชื่อโปรแกรม "FastBudget Tracker v5.2" → "FastBudget Online v1.0"
+  - `js/config.js` v14: `name='FastBudget Online'`, `version='v1.0'`; comment ระบุ 4 ไฟล์ที่ต้องอัปเดตด้วยมือ
+  - `manifest.webmanifest`: `"name": "FastBudget Online v1.0"`
+  - `index.html`, `dashboard.html`: `<title>FastBudget Online v1.0</title>`
+  - `sw.js`: `CACHE_NAME = "fastbudget-pwa-v1.0.0"`
+  - `dashboard.html`: bump `config.js?v=13` → `v14`
+
 ### หลัง P5: ปรับปรุงจากแผนเดิม
 - [ ] ขั้น 1: แก้ตัวกรองโอนเงิน `i_e=2` (`js/db.js` ราว บรรทัด 265) ที่ทำให้ผลว่าง; category filter รองรับ multi_category
 - [ ] ขั้น 2 (ต้องขออนุมัติ เพราะยอดรวมจะเปลี่ยน): นับ `CCARD_Manual_Bill` / `CCARD_Monthly_Bill` เป็น transfer-like ใน `js/transaction-rules.js` ไม่ให้นับซ้ำเป็นค่าใช้จ่าย (ปี 2025 ซ้ำ 664,860 บาท)
-- [ ] ขั้น 4: `getBudgets` / `getSchedules` คืนข้อมูลจริง; `getSpendingByCategory` ตัดโอน/จ่ายบัตรออก
+- [x] ขั้น 4: `getBudgets` / `getSchedules` คืนข้อมูลจริง (เสร็จใน P5c)
 
 ## เรื่องค้าง / ข้อควรระวัง
 - commit ล่าสุดที่ push แล้ว: `0ae76bd` (P5b หมวดหมู่); ต้องถามก่อน commit ทุกครั้ง; push จาก Claude Code อาจค้างถ้า Git ต้อง login ใหม่ ให้ผู้ใช้รัน `git push origin main` เอง
 - แอป Fast Budget ในมือถือ: ไฟล์ .bak เป็น version 49 ส่วน APK 7.1.5 เป็น version 48
-- ทดสอบหน้าเว็บ: `python -m http.server 5500 --bind 127.0.0.1` แล้วเปิด http://127.0.0.1:5500/dashboard.html (ต้องใช้ 127.0.0.1 ให้ตรง Redirect URL ของ Google login; มี `playwright-cli` ติดตั้งแล้ว ใช้ `--browser=msedge`)
-- เปลี่ยนไฟล์ js แล้วต้อง bump `?v=` ใน `dashboard.html` เพราะ service worker เป็น cache-first สำหรับไฟล์ asset
-- Vercel: https://fastbudget-tracker.vercel.app/dashboard.html (deploy อัตโนมัติเมื่อ push main)
+- ทดสอบหน้าเว็บ: `npx serve . -p 3000` แล้วเปิด http://127.0.0.1:3000/dashboard.html (ต้องใช้ 127.0.0.1 ให้ตรง Redirect URL ของ Google login; มี `playwright-cli` ติดตั้งแล้ว ใช้ `--browser=msedge`)
+- เปลี่ยนไฟล์ js แล้วต้อง bump `?v=` ใน `dashboard.html` เพราะ service worker เป็น cache-first สำหรับไฟล์ asset; config.js ปัจจุบัน v14
+- Vercel: https://fastbudget-tracker.vercel.app/dashboard.html (deploy อัตโนมัติเมื่อ push main; ชื่อ domain ยังเก่า แต่โปรแกรมข้างในเปลี่ยนชื่อเป็น FastBudget Online v1.0 แล้ว)
 - ผู้ใช้ควรปิด Supabase > Authentication > "Allow new users to sign up"

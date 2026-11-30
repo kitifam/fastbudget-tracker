@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FastBudget Tracker</title>
+  <title>FastBudget Online v1.0</title>
 
   <!-- TailwindCSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -68,10 +68,11 @@
     <button onclick="toggleSidebar()" class="p-2 hover:bg-slate-100 rounded-lg transition-colors">
       <i data-lucide="menu" class="w-5 h-5 text-slate-600"></i>
     </button>
-    <h1 class="font-semibold text-slate-800" data-app-name>FastBudget Tracker</h1>
-    <div class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center">
-      <i data-lucide="database" class="w-4 h-4 text-blue-500"></i>
-    </div>
+    <h1 id="mobile-page-title" class="font-semibold text-slate-800">FastBudget</h1>
+    <button onclick="FbSync.sync().then(()=>Toast.show('ซิงค์เรียบร้อย','success')).catch(e=>Toast.show(e.message,'error'))"
+      class="w-8 h-8 rounded-full bg-blue-50 hover:bg-blue-100 flex items-center justify-center transition-colors" title="ซิงค์ข้อมูล">
+      <i data-lucide="refresh-cw" class="w-4 h-4 text-blue-500"></i>
+    </button>
   </header>
 
   <!-- ========== SIDEBAR OVERLAY (mobile only) ========== -->
@@ -115,6 +116,18 @@
       <button onclick="navigate('creditcards')" data-page="creditcards"
         class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
         <i data-lucide="credit-card" class="w-5 h-5"></i> Credit Cards
+      </button>
+      <button onclick="navigate('schedules')" data-page="schedules"
+        class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
+        <i data-lucide="calendar-clock" class="w-5 h-5"></i> Schedules
+      </button>
+      <button onclick="navigate('budgets')" data-page="budgets"
+        class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
+        <i data-lucide="target" class="w-5 h-5"></i> Budgets
+      </button>
+      <button onclick="navigate('templates')" data-page="templates"
+        class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
+        <i data-lucide="copy" class="w-5 h-5"></i> Templates
       </button>
       <button onclick="navigate('reports')"
         class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
@@ -182,7 +195,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
-  <script src="js/config.js?v=13"></script>
+  <script src="js/config.js?v=14"></script>
   <script>
     if (window.AppConfig) {
       document.title = window.AppConfig.fullName;
@@ -193,14 +206,17 @@
   <script src="js/toast.js?v=2"></script>
   <script src="js/auth.js?v=5"></script>
   <script src="js/transaction-rules.js?v=1"></script>
-  <script src="js/db.js?v=21"></script>
+  <script src="js/db.js?v=22"></script>
   <script src="js/fb-backup.js?v=1"></script>
   <script src="js/fb-sync.js?v=2"></script>
-  <script src="js/components/transactions.js?v=8"></script>
-  <script src="js/components/accounts.js?v=9"></script>
+  <script src="js/components/transactions.js?v=9"></script>
+  <script src="js/components/accounts.js?v=10"></script>
   <script src="js/components/investments.js?v=16"></script>
   <script type="text/babel" src="js/components/overview.jsx?v=7"></script>
-  <script src="js/components/creditcards.js?v=7"></script>
+  <script src="js/components/creditcards.js?v=8"></script>
+  <script src="js/components/schedules.js?v=2"></script>
+  <script src="js/components/budgets.js?v=2"></script>
+  <script src="js/components/templates.js?v=2"></script>
   <script src="js/components/reports.js?v=6"></script>
   <script src="js/components/forecast.js?v=1"></script>
   <script src="js/components/settings.js?v=3"></script>
@@ -313,7 +329,8 @@
       const content = document.getElementById('page-content');
       try {
         const allowedPages = new Set([
-          'overview', 'dashboard', 'transactions', 'accounts', 'investments', 'creditcards', 'reports', 'forecast', 'settings'
+          'overview', 'dashboard', 'transactions', 'accounts', 'investments', 'creditcards',
+          'schedules', 'budgets', 'templates', 'reports', 'forecast', 'settings'
         ]);
         if (!window.sqliteDB && page !== 'settings') {
           page = 'settings';
@@ -335,6 +352,19 @@
         });
 
         closeSidebar();
+
+        // Update mobile header title
+        const _pageTitles = {
+          dashboard: 'Overview', overview: 'Overview',
+          transactions: 'Transactions', accounts: 'Accounts',
+          investments: 'Investments', creditcards: 'Credit Cards',
+          schedules: 'Schedules', budgets: 'Budgets',
+          templates: 'Templates', reports: 'Reports',
+          forecast: 'Forecast', settings: 'Settings'
+        };
+        const _titleEl = document.getElementById('mobile-page-title');
+        if (_titleEl) _titleEl.textContent = _pageTitles[page] || page;
+
         await fadeOutCurrent(content);
         content.innerHTML = '';
         delayedSpinner = setTimeout(() => {
@@ -363,6 +393,15 @@
             break;
           case 'creditcards':
             html = await CreditCardsPage.render(userId);
+            break;
+          case 'schedules':
+            html = await SchedulesPage.render(userId);
+            break;
+          case 'budgets':
+            html = await BudgetsPage.render(userId);
+            break;
+          case 'templates':
+            html = await TemplatesPage.render(userId);
             break;
           case 'settings':
             html = await SettingsPage.render();

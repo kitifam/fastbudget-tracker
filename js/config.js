@@ -2,11 +2,15 @@
 
 // ================================================================
 // แก้ที่นี่เพียงจุดเดียว เมื่อต้องการเปลี่ยนชื่อหรือ version ของแอป
-// หลังแก้: ให้ bump CACHE_NAME ใน sw.js ด้วย (เพื่อ clear service worker cache)
+// หลังแก้ต้องอัปเดตด้วย:
+//   1. CACHE_NAME ใน sw.js            (เพื่อ clear service worker cache)
+//   2. "name" ใน manifest.webmanifest (PWA install name)
+//   3. <title> ใน index.html          (redirect page)
+//   4. <title> ใน dashboard.html      (main page)
 // ================================================================
 window.AppConfig = {
-  name: 'FastBudget Tracker',
-  version: 'v5.2',
+  name: 'FastBudget Online',
+  version: 'v1.0',
   get fullName() { return `${this.name} ${this.version}`; },
 };
 

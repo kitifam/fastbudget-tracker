@@ -234,6 +234,43 @@ const DB = {
     }));
   },
 
+  async getCategoriesByType(_userId, type) {
+    const ei = type === 'income' ? 1 : 0;
+    const rows = this._query(
+      `SELECT _id as id, name, ei, icon_name, parent_id, position
+       FROM categories_table WHERE ei = ? ORDER BY position ASC, name ASC`,
+      [ei]
+    );
+    return rows.map(r => ({
+      id: r.id,
+      name: r.name,
+      type,
+      icon: r.icon_name || 'tag',
+      color: '#94a3b8',
+      parent_id: r.parent_id || null,
+      is_default: true
+    }));
+  },
+
+  _getDateRange(period, _startDate) {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    if (period === 'yearly') {
+      const y = now.getFullYear();
+      return { from: `${y}-01-01`, to: `${y}-12-31` };
+    }
+    if (period === 'weekly') {
+      const day = now.getDay();
+      const mon = new Date(now); mon.setDate(now.getDate() - ((day + 6) % 7));
+      const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+      return { from: this._msToDate(mon.getTime()), to: this._msToDate(sun.getTime()) };
+    }
+    // monthly (default)
+    const y = now.getFullYear(), m = now.getMonth();
+    const lastDay = new Date(y, m + 1, 0).getDate();
+    return { from: `${y}-${pad(m + 1)}-01`, to: `${y}-${pad(m + 1)}-${pad(lastDay)}` };
+  },
+
   // =========================
   // TRANSACTIONS
   // =========================
@@ -602,8 +639,69 @@ const DB = {
 
   async processSchedules(_userId) { return 0; },
   async getProfile(_userId) { return null; },
-  async getBudgets(_userId) { return []; },
-  async getSchedules(_userId) { return []; },
+
+  async getSchedules(_userId) {
+    const rows = this._query(`
+      SELECT s._id as id, s.i_e, s.value, s.category, s.account, s.from_or_to, s.notes,
+             s.period, s.number_of_repeat, s.next_date,
+             c._id as cat_id, c.icon_name as cat_icon,
+             a._id as acc_id
+      FROM scheduled_transaction s
+      LEFT JOIN categories_table c ON c._id = (SELECT MIN(_id) FROM categories_table WHERE name = s.category)
+      LEFT JOIN account a ON a.name = s.account
+      WHERE s.i_e IN (0, 1)
+      ORDER BY s._id ASC
+    `);
+    const freqMap = { 0: 'daily', 1: 'weekly', 2: 'monthly', 3: 'yearly' };
+    return rows.map(r => ({
+      id: r.id,
+      type: r.i_e === 1 ? 'income' : 'expense',
+      amount: r.value || 0,
+      category_id: r.cat_id,
+      account_id: r.acc_id,
+      frequency: freqMap[r.period] || 'monthly',
+      next_run_date: r.next_date ? this._msToDate(r.next_date) : null,
+      end_date: null,
+      is_active: (r.number_of_repeat === null || r.number_of_repeat > 0),
+      note: r.notes || '',
+      from_or_to: r.from_or_to || '',
+      categories: { name: r.category || '', icon: r.cat_icon || 'tag', color: '#94a3b8' },
+      accounts: { name: r.account || '' }
+    }));
+  },
+
+  async getBudgets(_userId) {
+    const rows = this._query(`
+      SELECT b._id as id, b.category, b.value, b.repeat, b.date_from, b.name as bname,
+             c._id as cat_id, c.icon_name as cat_icon
+      FROM budget b
+      LEFT JOIN categories_table c ON c._id = (
+        SELECT MIN(_id) FROM categories_table
+        WHERE name = TRIM(CASE WHEN INSTR(b.category, ',') > 0
+          THEN SUBSTR(b.category, 1, INSTR(b.category, ',') - 1)
+          ELSE b.category END)
+      )
+      WHERE b.deleted_at IS NULL
+      ORDER BY b.position ASC, b._id ASC
+    `);
+    const periodMap = { 0: 'monthly', 1: 'yearly', 2: 'weekly' };
+    const pad = n => String(n).padStart(2, '0');
+    const now = new Date();
+    const defaultStart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+    return rows.map(r => ({
+      id: r.id,
+      category_id: r.cat_id || null,
+      amount: r.value || 0,
+      period: periodMap[r.repeat] || 'monthly',
+      start_date: r.date_from ? this._msToDate(r.date_from) : defaultStart,
+      alert_threshold: 80,
+      categories: {
+        name: r.category || r.bname || '',
+        icon: r.cat_icon || 'target',
+        color: '#94a3b8'
+      }
+    }));
+  },
   // =========================
   // WRITES (Supabase RPC -> local DB)
   // =========================
@@ -727,5 +825,42 @@ const DB = {
 
   async deleteCategory(id) {
     return this._rpcSync('fb_delete_category', { p_id: Number(id) });
-  }
+  },
+
+  async getRecurrent(_userId) {
+    const rows = this._query(`
+      SELECT r._id as id, r.i_e, r.name, r.value, r.category, r.account, r.from_or_to, r.notes,
+             c._id as cat_id, c.icon_name as cat_icon,
+             a._id as acc_id
+      FROM recurrent_income_or_expense r
+      LEFT JOIN categories_table c ON c._id = (SELECT MIN(_id) FROM categories_table WHERE name = r.category)
+      LEFT JOIN account a ON a.name = r.account
+      ORDER BY r.position ASC, r._id ASC
+    `);
+    return rows.map(r => ({
+      id: r.id,
+      type: r.i_e === 1 ? 'income' : 'expense',
+      name: r.name || '',
+      amount: r.value || 0,
+      category: r.category || '',
+      category_id: r.cat_id,
+      account: r.account || '',
+      account_id: r.acc_id,
+      from_or_to: r.from_or_to || '',
+      note: r.notes || '',
+      categories: { name: r.category || '', icon: r.cat_icon || 'tag', color: '#94a3b8' },
+      accounts: { name: r.account || '' }
+    }));
+  },
+
+  async createSchedule(data) { return this._rpc('fb_save_schedule', { p: data }); },
+  async updateSchedule(id, data) { return this._rpc('fb_save_schedule', { p: { ...data, id: Number(id) } }); },
+  async deleteSchedule(id) { return this._rpc('fb_delete_schedule', { p_id: Number(id) }); },
+
+  async createBudget(data) { return this._rpc('fb_save_budget', { p: data }); },
+  async updateBudget(id, data) { return this._rpc('fb_save_budget', { p: { ...data, id: Number(id) } }); },
+  async deleteBudget(id) { return this._rpc('fb_delete_budget', { p_id: Number(id) }); },
+
+  async saveRecurrent(rec) { return this._rpc('fb_save_recurrent', { p: rec }); },
+  async deleteRecurrent(id) { return this._rpc('fb_delete_recurrent', { p_id: Number(id) }); }
 };

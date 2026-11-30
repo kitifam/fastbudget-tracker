@@ -150,8 +150,16 @@ const BudgetsPage = {
 
       return `
         <div class="page-transition">
-          <!-- Header -->
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <!-- Mobile header -->
+          <div class="lg:hidden bg-blue-600 -mx-2 sm:-mx-4 md:-mx-6 -mt-2 sm:-mt-4 md:-mt-6 px-4 py-3 mb-5 flex items-center justify-between shadow-md">
+            <h1 class="text-white font-bold text-lg">Budgets</h1>
+            ${this.activeTab === 'current' ? `
+            <button onclick="BudgetsPage.openModal()" class="bg-white/20 hover:bg-white/30 text-white p-2 rounded-full transition-colors">
+              <i data-lucide="plus" class="w-5 h-5"></i>
+            </button>` : '<div class="w-9"></div>'}
+          </div>
+          <!-- Desktop header -->
+          <div class="hidden lg:flex lg:items-center justify-between gap-4 mb-6">
             <div>
               <h1 class="text-2xl font-bold text-slate-800">Budgets</h1>
               <p class="text-sm text-slate-500 mt-1">ติดตามงบประมาณรายหมวดหมู่</p>
