@@ -704,5 +704,28 @@ const DB = {
 
   async deleteAccountRow(table, id) {
     return this._rpcSync('fb_delete_account', { p_table: table, p_id: Number(id) });
+  },
+
+  // Categories for management: { expense: [{id, name, ei, children:[...]}], income: [...] }
+  getManageCategories() {
+    const rows = this._query(
+      `SELECT _id AS id, name, ei, parent_id FROM categories_table ORDER BY position ASC, name ASC`
+    );
+    const buildTree = (ei) => {
+      const tops = rows.filter(r => r.ei === ei && (r.parent_id === 0 || r.parent_id === null));
+      return tops.map(top => ({
+        ...top,
+        children: rows.filter(r => r.ei === ei && r.parent_id === top.id)
+      }));
+    };
+    return { expense: buildTree(0), income: buildTree(1) };
+  },
+
+  async saveCategory(cat) {
+    return this._rpcSync('fb_save_category', { p: cat });
+  },
+
+  async deleteCategory(id) {
+    return this._rpcSync('fb_delete_category', { p_id: Number(id) });
   }
 };

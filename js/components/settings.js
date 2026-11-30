@@ -43,6 +43,7 @@ const SettingsPage = {
         ${this.card('database', 'ข้อมูลออนไลน์', this.dataSummary())}
         ${window.sqliteDB ? this.card('landmark', 'บัญชี', this.manageList('account', DB.getManageAccounts())) : ''}
         ${window.sqliteDB ? this.card('credit-card', 'บัตรเครดิต', this.manageList('card', DB.getManageCards())) : ''}
+        ${this.categoryCard()}
         ${this.card('upload', 'Import ไฟล์ .bak จาก Fast Budget', `
           <p class="text-sm text-slate-500 mb-3">แทนที่ข้อมูลออนไลน์ทั้งหมดด้วยไฟล์ที่เลือก ระบบจะสำรองข้อมูลเดิมไว้ใน Supabase Storage ก่อนอัตโนมัติ</p>
           <label for="settings-import-input" class="${btn} cursor-pointer text-white bg-blue-500 hover:bg-blue-600">
@@ -267,6 +268,94 @@ const SettingsPage = {
       console.error('Export error:', err);
       Toast.show('Export ไม่สำเร็จ: ' + err.message, 'error');
     }
+  },
+
+  // ===== Category management =====
+
+  categoryList(type) {
+    const cats = DB.getManageCategories();
+    const list = cats[type] || [];
+    const addLabel = type === 'expense' ? 'เพิ่มหมวดรายจ่าย' : 'เพิ่มหมวดรายรับ';
+    const ei = type === 'expense' ? 0 : 1;
+    const rows = list.map(top => `
+      <div class="border border-slate-100 rounded-lg overflow-hidden">
+        <div class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50">
+          <span class="text-sm font-medium text-slate-700 truncate">${this.esc(top.name)}</span>
+          <span class="flex items-center gap-1 shrink-0">
+            <button onclick="SettingsPage.openCategoryForm(${top.id},${ei},0)"
+              class="p-1 hover:bg-blue-50 rounded text-slate-400 hover:text-blue-500" title="แก้ไข">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+            <button onclick="SettingsPage.openCategoryForm(null,${ei},${top.id})"
+              class="p-1 hover:bg-emerald-50 rounded text-slate-400 hover:text-emerald-500" title="เพิ่มหมวดย่อย">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i></button>
+          </span>
+        </div>
+        ${top.children.length ? `<div class="divide-y divide-slate-50">` +
+          top.children.map(c => `
+          <div class="flex items-center justify-between gap-2 pl-6 pr-3 py-1.5 hover:bg-slate-50">
+            <span class="text-sm text-slate-600 truncate">${this.esc(c.name)}</span>
+            <button onclick="SettingsPage.openCategoryForm(${c.id},${ei},${top.id})"
+              class="p-1 hover:bg-blue-50 rounded text-slate-400 hover:text-blue-500" title="แก้ไข">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+          </div>`).join('') + `</div>` : ''}
+      </div>`).join('');
+
+    return `
+      <button onclick="SettingsPage.openCategoryForm(null,${ei},0,null)"
+        class="mb-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100">
+        <i data-lucide="plus" class="w-4 h-4"></i> ${addLabel}
+      </button>
+      <div class="space-y-1 max-h-96 overflow-y-auto">${rows}</div>`;
+  },
+
+  categoryCard() {
+    if (!window.sqliteDB) return '';
+    const tab = this._catTab || 'expense';
+    return this.card('tag', 'หมวดหมู่', `
+      <div class="flex gap-2 mb-3">
+        ${['expense','income'].map(t => `
+          <button onclick="SettingsPage._catTab='${t}'; navigate('settings',false)"
+            class="px-3 py-1 rounded-lg text-sm font-medium transition-colors ${tab === t
+              ? 'bg-blue-500 text-white'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+            ${t === 'expense' ? 'รายจ่าย' : 'รายรับ'}
+          </button>`).join('')}
+      </div>
+      ${this.categoryList(tab)}`);
+  },
+
+  openCategoryForm(id, ei, parentId) {
+    const isNew = id === null;
+    const cats = DB.getManageCategories();
+    const typeKey = ei === 0 ? 'expense' : 'income';
+    const allCats = [...cats[typeKey], ...cats[typeKey].flatMap(c => c.children)];
+    const current = id ? allCats.find(c => c.id === id) : null;
+    const parentCat = parentId > 0 ? cats[typeKey].find(c => c.id === parentId) : null;
+    const typeLabel = ei === 0 ? 'รายจ่าย' : 'รายรับ';
+    const title = isNew
+      ? (parentCat ? `เพิ่มหมวดย่อยใน "${this.esc(parentCat.name)}"` : `เพิ่มหมวด${typeLabel}`)
+      : 'แก้ไขชื่อหมวดหมู่';
+    const body = `
+      ${!isNew ? '<p class="text-xs text-amber-600">เปลี่ยนชื่อแล้ว รายการทั้งหมดในหมวดนี้จะเปลี่ยนชื่อตามด้วย</p>' : ''}
+      ${this.field('ชื่อหมวดหมู่', this.input('f-cat-name', current?.name || ''))}`;
+    const btn = 'flex-1 py-2.5 rounded-lg text-sm font-medium';
+    const footer = `
+      ${!isNew ? `<button onclick="SettingsPage.deleteCategory(${id},${ei})" class="${btn} border border-rose-200 text-rose-500 hover:bg-rose-50">ลบ</button>` : ''}
+      <button onclick="SettingsPage.closeForm()" class="${btn} border border-slate-200 text-slate-600 hover:bg-slate-50">ยกเลิก</button>
+      <button id="f-save" onclick="SettingsPage.saveCategory(${id},${ei},${parentId})" class="${btn} bg-blue-500 hover:bg-blue-600 text-white">บันทึก</button>`;
+    this.modalShell(title, body, footer);
+  },
+
+  saveCategory(id, ei, parentId) {
+    const name = this.value('f-cat-name').trim();
+    if (!name) return Toast.show('กรุณาใส่ชื่อหมวดหมู่', 'error');
+    return this.runSave(DB.saveCategory({ id, name, ei, parent_id: parentId }), 'บันทึกหมวดหมู่แล้ว');
+  },
+
+  async deleteCategory(id, ei) {
+    const typeLabel = ei === 0 ? 'รายจ่าย' : 'รายรับ';
+    if (!confirm(`ลบหมวดหมู่${typeLabel}นี้? (ลบได้เฉพาะที่ไม่มีรายการใช้งาน)`)) return;
+    await this.runSave(DB.deleteCategory(id), 'ลบหมวดหมู่แล้ว');
   }
 };
 
