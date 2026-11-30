@@ -107,7 +107,12 @@
   - ลบได้เฉพาะเมื่อไม่มีรายการ/บัตร/schedule/template อ้างถึง ไม่งั้นให้ปิดบัญชี; ยอด = initial_funds + รายการ (แก้ได้แค่ initial_funds)
   - ทดสอบ rollback: rename Ake Cash (11,239 + 504 แถว + 33 บัตร) 0.44 วินาที ไม่เหลือชื่อเก่า ยอดไม่เปลี่ยน; ชื่อชนบัตรถูกปฏิเสธ; ปิด/ซ่อนปรับ used ครบ; ลบบัญชีที่มีรายการ/บัตรผูกถูกปฏิเสธ
   - UI: Settings มีส่วน "บัญชี" และ "บัตรเครดิต" (เพิ่ม/แก้/ลบ, รายการที่ปิดแล้วพับไว้); ปุ่มดินสอบนการ์ดในหน้า Accounts
-- [ ] P5b จัดการหมวดหมู่: ชื่อซ้ำแม่-ลูก (เช่น Clothing 22 กับ 73) ต้องเปลี่ยนชื่อพร้อมกัน; cascade category (กรอง i_e = ei), multi_category, budget.category, scheduled/recurrent, rules_table
+- [x] P5b จัดการหมวดหมู่ (เสร็จ ทดสอบผ่าน push `0ae76bd`)
+  - `supabase/schema_p5b.sql` (apply แล้ว): `fb_save_category`, `fb_delete_category`, `fb_rename_category_refs`, `fb_category_in_use`
+  - rename cascade: income_or_expense (กรอง i_e=ei), multi_category, budget, scheduled, recurrent, rules_table
+  - ชื่อซ้ำแม่-ลูก (Clothing 22+73): rename แม่ → ลูกชื่อเดียวกันเปลี่ยนด้วยอัตโนมัติ
+  - ลบได้เฉพาะหมวดที่ไม่มีรายการอ้างอิง; ลบแม่จะลบลูกทั้งหมดด้วย (ถ้าไม่มีรายการ)
+  - UI: Settings card "หมวดหมู่" แบบ Expense/Income tabs, hierarchy แม่-ลูก, เพิ่ม/แก้/ลบ
 
 ### หลัง P5: ปรับปรุงจากแผนเดิม
 - [ ] ขั้น 1: แก้ตัวกรองโอนเงิน `i_e=2` (`js/db.js` ราว บรรทัด 265) ที่ทำให้ผลว่าง; category filter รองรับ multi_category
@@ -115,7 +120,7 @@
 - [ ] ขั้น 4: `getBudgets` / `getSchedules` คืนข้อมูลจริง; `getSpendingByCategory` ตัดโอน/จ่ายบัตรออก
 
 ## เรื่องค้าง / ข้อควรระวัง
-- commit ล่าสุดที่ push แล้ว: `6b4b614` (P0-P3 + Settings); ต้องถามก่อน commit ทุกครั้ง; push จาก Claude Code อาจค้างถ้า Git ต้อง login ใหม่ ให้ผู้ใช้รัน `git push origin main` เอง
+- commit ล่าสุดที่ push แล้ว: `0ae76bd` (P5b หมวดหมู่); ต้องถามก่อน commit ทุกครั้ง; push จาก Claude Code อาจค้างถ้า Git ต้อง login ใหม่ ให้ผู้ใช้รัน `git push origin main` เอง
 - แอป Fast Budget ในมือถือ: ไฟล์ .bak เป็น version 49 ส่วน APK 7.1.5 เป็น version 48
 - ทดสอบหน้าเว็บ: `python -m http.server 5500 --bind 127.0.0.1` แล้วเปิด http://127.0.0.1:5500/dashboard.html (ต้องใช้ 127.0.0.1 ให้ตรง Redirect URL ของ Google login; มี `playwright-cli` ติดตั้งแล้ว ใช้ `--browser=msedge`)
 - เปลี่ยนไฟล์ js แล้วต้อง bump `?v=` ใน `dashboard.html` เพราะ service worker เป็น cache-first สำหรับไฟล์ asset
