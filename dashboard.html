@@ -214,7 +214,7 @@
   <script src="js/components/transactions.js?v=22"></script>
   <script src="js/components/accounts.js?v=17"></script>
   <script src="js/components/investments.js?v=20"></script>
-  <script type="text/babel" src="js/components/overview.jsx?v=15"></script>
+  <script type="text/babel" src="js/components/overview.jsx?v=17"></script>
   <script src="js/components/creditcards.js?v=14"></script>
   <script src="js/components/schedules.js?v=3"></script>
   <script src="js/components/budgets.js?v=4"></script>
@@ -293,8 +293,13 @@
     // App Init
     // ===================================================
 
+    // First open of the app (new tab / PWA launch) always starts on Overview;
+    // a refresh within the same session keeps the current page
     async function initApp() {
-      const initialPage = window.location.hash.substring(1) || 'overview';
+      const hashPage = window.location.hash.substring(1);
+      const firstOpen = !sessionStorage.getItem('fb_started');
+      sessionStorage.setItem('fb_started', '1');
+      const initialPage = (!firstOpen && hashPage && !hashPage.includes('=')) ? hashPage : 'overview';
       navigate(initialPage);
       if (window.lucide) lucide.createIcons();
     }

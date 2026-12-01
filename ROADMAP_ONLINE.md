@@ -1,15 +1,31 @@
 # Roadmap: FastBudget Online v1.0 -> บันทึกออนไลน์ (Supabase) + Import/Export .bak
 
-อัปเดตล่าสุด: 2026-11-30 (Mobile UI P1-P5 + เปลี่ยนชื่อโปรแกรม เสร็จยังไม่ commit)
+อัปเดตล่าสุด: 2026-12-01 (หน้าตา/การทำงานแบบแอป Fast Budget ครบทุกหน้า, push + deploy Vercel แล้ว)
 
-วิธีทำต่อ: เปิด Claude Code ในโฟลเดอร์นี้ แล้วพิมพ์ "อ่าน ROADMAP_ONLINE.md แล้วทำเฟสถัดไปต่อ"
+วิธีทำต่อ: เปิด Claude Code ในโฟลเดอร์นี้ แล้วพิมพ์ "อ่าน ROADMAP_ONLINE.md แล้วทำงานที่เหลือต่อ"
 
-## จุดที่หยุดไว้ (2026-11-30)
-- commit ล่าสุดที่ push แล้ว: `0ae76bd` (P5b หมวดหมู่)
-- โค้ดในเครื่องที่ยังไม่ commit: Mobile UI P1-P5 + เปลี่ยนชื่อโปรแกรม (ดู P6 ด้านล่าง)
-  - commit เอง: `cd "D:\00_SourceCode\00_AI_App\Fastbudget Tracker v5.2"` แล้ว `git add -A && git commit -m "feat: mobile UI improvements + rename to FastBudget Online v1.0"`
-- ผู้ใช้ยังต้องปิด Supabase > Authentication > "Allow new users to sign up"
-- กำลังจะเปลี่ยนชื่อโฟลเดอร์ -> เปิด Claude Code session ใหม่จากโฟลเดอร์ใหม่
+## สถานะปัจจุบัน (2026-12-01)
+- commit ล่าสุดที่ push แล้ว: `d3d8f31` (app-style pages) deploy บน Vercel แล้ว
+- เปิดแอปครั้งแรก (แท็บใหม่ / PWA) จะเริ่มที่ Overview เสมอ; refresh ในแท็บเดิมอยู่หน้าเดิม (ยังไม่ commit)
+- ข้อมูลออนไลน์ของ `kitifam.yt@gmail.com` = `2026-11-27_DB.bak` (39,147 รายการ) ตรงกับแอปบน Android emulator
+- ใช้ Android emulator (`emulator-5554`, adb ที่ `%LOCALAPPDATA%\Android\Sdk\platform-tools`) เทียบหน้าจอ/ตัวเลขกับแอปจริงได้
+- Supabase migrations ที่ apply แล้ว: p1, p2, p3, p5a, p5b, p5c, p5d (budget), p5e (template)
+
+## งานที่เหลือ
+ต้องให้ผู้ใช้ทำ / ทดสอบ
+- [ ] ปิด Supabase > Authentication > Sign In / Providers > "Allow new users to sign up" (ตอนนี้มี user 2 คนที่ข้อมูลชุดเดียวกัน)
+- [ ] ทดสอบบนมือถือผ่าน Vercel ว่า login Google และเห็นข้อมูลเดียวกับคอม
+- [ ] ทดสอบฟังก์ชันที่เขียนข้อมูลจริงแต่ยังไม่ได้กดทดสอบ: วงกลม Checked ในหน้า Transactions, สวิตช์ Normal/Hidden, Archive, Delete บัญชี/บัตร
+- [ ] Export .bak จากเว็บแล้ว Restore ในแอป เพื่อยืนยันว่างบ/template ที่สร้างจากเว็บแสดงในแอปถูกต้อง
+
+ยังไม่ได้ทำ (เลือกทำต่อได้)
+- [ ] Transactions: ตัวกรองโอนเงินเดิม `i_e=2` ใน `DB.getTransactions` (ไม่มีแถว i_e=2 จริง) และ category filter แบบ multi_category
+- [ ] Accounts: Reorder account
+- [ ] แก้ไขรายการจากหน้า drill-down ของ Summary (ตอนนี้ดูได้อย่างเดียว) และปุ่ม sort / กราฟแท่งในหน้าโดนัท
+- [ ] Settings: Language / Currency / Date, Preferences: Page colors / Dark mode, Customize Budgets/Charts/Calendar (ข้ามไว้ เพราะ THB อย่างเดียวและเว็บยังไม่มีระบบธีม)
+- [ ] Schedules (scheduled transactions) ยังเป็นหน้าแบบเดิม ยังไม่ได้ปรับให้เหมือนแอป
+- [ ] Investment tracking (ดึง NAV กองทุน 9 ตัว) ตาม `Note_ทำงานต่อ.txt` ต้องให้ผู้ใช้เล่าบริบทใหม่ เพราะ memory เดิมไม่มีแล้ว
+- [ ] โค้ดที่ไม่ได้ใช้แล้วใน `creditcards.js` (`_openPaymentModal_disabled`, `_savePayment_disabled`, `_save_disabled`) และ `budgets.js` `openModal` เดิม ลบได้
 
 ## เป้าหมาย
 - บันทึก รายรับ / รายจ่าย / โอนเงิน / จ่ายบัตรเครดิต ได้แบบแอป Fast Budget (APK 7.1.5)
@@ -116,7 +132,7 @@
   - ลบได้เฉพาะหมวดที่ไม่มีรายการอ้างอิง; ลบแม่จะลบลูกทั้งหมดด้วย (ถ้าไม่มีรายการ)
   - UI: Settings card "หมวดหมู่" แบบ Expense/Income tabs, hierarchy แม่-ลูก, เพิ่ม/แก้/ลบ
 
-### P6 Mobile UI + เปลี่ยนชื่อโปรแกรม - เสร็จ ยังไม่ commit
+### P6 Mobile UI + เปลี่ยนชื่อโปรแกรม - เสร็จ (`f2729e3`)
 - [x] ศึกษา UI ของแอป Fast Budget Android 7.1.5 ผ่าน ADB screenshot + uiautomator dump
 - [x] P6-1 FAB speed-dial re-enable: `js/components/transactions.js` v8→v9; fixed z-index (z-30/z-40); toggle `flex` class คู่กับ `hidden`; ปุ่ม รายรับ/รายจ่าย
 - [x] P6-2 Dynamic mobile header title: `dashboard.html` เพิ่ม `id="mobile-page-title"` + `navigate()` อัปเดต title จาก `_pageTitles` map
@@ -148,9 +164,10 @@
 - [x] ขั้น 4: `getBudgets` / `getSchedules` คืนข้อมูลจริง (เสร็จใน P5c)
 
 ## เรื่องค้าง / ข้อควรระวัง
-- commit ล่าสุดที่ push แล้ว: `0ae76bd` (P5b หมวดหมู่); ต้องถามก่อน commit ทุกครั้ง; push จาก Claude Code อาจค้างถ้า Git ต้อง login ใหม่ ให้ผู้ใช้รัน `git push origin main` เอง
+- commit ล่าสุดที่ push แล้ว: `d3d8f31`; ต้องถามก่อน commit ทุกครั้ง; push จาก Claude Code อาจค้างถ้า Git ต้อง login ใหม่ ให้ผู้ใช้รัน `git push origin main` เอง
 - แอป Fast Budget ในมือถือ: ไฟล์ .bak เป็น version 49 ส่วน APK 7.1.5 เป็น version 48
-- ทดสอบหน้าเว็บ: `npx serve . -p 3000` แล้วเปิด http://127.0.0.1:3000/dashboard.html (ต้องใช้ 127.0.0.1 ให้ตรง Redirect URL ของ Google login; มี `playwright-cli` ติดตั้งแล้ว ใช้ `--browser=msedge`)
-- เปลี่ยนไฟล์ js แล้วต้อง bump `?v=` ใน `dashboard.html` เพราะ service worker เป็น cache-first สำหรับไฟล์ asset; config.js ปัจจุบัน v14
+- ทดสอบหน้าเว็บ: `npx serve . -p 3000` แล้วเปิด http://127.0.0.1:3000/dashboard (ต้องใช้ 127.0.0.1 ให้ตรง Redirect URL ของ Google login); โหมดทดสอบไม่ต้อง login: http://127.0.0.1:3000/dashboard?dev=1 (เฉพาะ localhost)
+- เปลี่ยนไฟล์ js แล้วต้อง bump `?v=` ใน `dashboard.html` เพราะ service worker เป็น cache-first สำหรับไฟล์ asset
+- Supabase function ใหม่ต้องขออนุญาตผู้ใช้ก่อน apply ทุกครั้ง (project `uvqvscadftgyohbbjhct`)
+- กติกายอดรวมแบบแอป: ไม่นับรายการโอน/จ่ายบัตร (`DB.TRANSFER_CATEGORIES`) และแถวของบัญชีที่ปิด (`used = 0`)
 - Vercel: https://fastbudget-tracker.vercel.app/dashboard.html (deploy อัตโนมัติเมื่อ push main; ชื่อ domain ยังเก่า แต่โปรแกรมข้างในเปลี่ยนชื่อเป็น FastBudget Online v1.0 แล้ว)
-- ผู้ใช้ควรปิด Supabase > Authentication > "Allow new users to sign up"

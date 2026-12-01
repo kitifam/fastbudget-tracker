@@ -352,6 +352,9 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
   const [recentRows, setRecentRows] = useState([]);
   useEffect(() => {
+    if (window.lucide) lucide.createIcons();
+  }, [recentRows]);
+  useEffect(() => {
     const [y, m] = anchorStr.split('-').map(Number);
     const from = toLocalDateStr(new Date(y, m - 2, 1));
     let cancelled = false;
@@ -643,6 +646,10 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   }, []);
 
   const money2 = (val) => Number(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money0 = (val) => Math.round(Number(val)).toLocaleString('en-US');
+  // Fast Budget icon names (ic_*) -> lucide icon + colour, same mapping as the rest of the app
+  const catIcon = t => window.TransactionsPage ? TransactionsPage._safeIcon((t.categories && t.categories.icon) || 'tag') : 'tag';
+  const catColor = t => (t.categories && t.categories.color) || (window.TransactionsPage ? TransactionsPage._categoryColor(t.categories && t.categories.icon) : '#94a3b8');
 
   const MonthSummary = ({ month }) => {
     const empty = month.income === 0 && month.expense === 0;
@@ -652,8 +659,8 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     return (
       <div className="flex-1 min-w-0">
         <h5 className="font-bold text-slate-800 text-sm md:text-base mb-2">{month.title}</h5>
-        <div className="flex items-center gap-2">
-          <div className="w-16 h-16 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="w-11 h-11 sm:w-16 sm:h-16 shrink-0">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={pie} dataKey="value" innerRadius="55%" outerRadius="100%" startAngle={90} endAngle={-270} stroke="none" isAnimationActive={false}>
@@ -662,13 +669,13 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
               </PieChart>
             </ResponsiveContainer>
           </div>
-          <dl className="flex-1 min-w-0 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs md:text-sm">
-            <dt className="text-slate-600">Income:</dt>
-            <dd className={`text-right font-medium ${month.income ? 'text-emerald-600' : 'text-slate-700'}`}>{money2(month.income)}</dd>
-            <dt className="text-slate-600">Expenses:</dt>
-            <dd className={`text-right font-medium ${month.expense ? 'text-rose-600' : 'text-slate-700'}`}>{month.expense ? '-' : ''}{money2(month.expense)}</dd>
-            <dt className="text-slate-600">Total:</dt>
-            <dd className={`text-right font-bold ${month.total > 0 ? 'text-emerald-600' : month.total < 0 ? 'text-rose-600' : 'text-slate-700'}`}>{money2(month.total)}</dd>
+          <dl className="flex-1 min-w-0 grid grid-cols-[auto_1fr] gap-x-1 sm:gap-x-2 gap-y-0.5 text-xs md:text-sm">
+            <dt title="Income" aria-label="Income" className="flex items-center"><i key="inc" data-lucide="arrow-down-left" className="w-4 h-4 text-emerald-500"></i></dt>
+            <dd className={`text-right font-medium truncate ${month.income ? 'text-emerald-600' : 'text-slate-700'}`}>{money0(month.income)}</dd>
+            <dt title="Expenses" aria-label="Expenses" className="flex items-center"><i key="exp" data-lucide="arrow-up-right" className="w-4 h-4 text-rose-500"></i></dt>
+            <dd className={`text-right font-medium truncate ${month.expense ? 'text-rose-600' : 'text-slate-700'}`}>{month.expense ? '-' : ''}{money0(month.expense)}</dd>
+            <dt title="Total" aria-label="Total" className="flex items-center"><i key="tot" data-lucide="equal" className="w-4 h-4 text-slate-500"></i></dt>
+            <dd className={`text-right font-bold truncate ${month.total > 0 ? 'text-emerald-600' : month.total < 0 ? 'text-rose-600' : 'text-slate-700'}`}>{money0(month.total)}</dd>
           </dl>
         </div>
       </div>
@@ -777,7 +784,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
         <div onClick={() => navigate('summary')} title="ดู Summary ทั้งหมด" style={{ display: hideSection('summary') ? 'none' : undefined }}
              className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 animate-fade-in-up cursor-pointer hover:shadow-md transition-shadow">
           <h4 className="text-center text-lg font-bold text-slate-800 mb-3">Summary</h4>
-          <div className="flex gap-3">
+          <div className="flex gap-2 sm:gap-3">
             <MonthSummary month={recentSummary.months[0]} />
             <div className="w-px bg-slate-200"></div>
             <MonthSummary month={recentSummary.months[1]} />
@@ -1050,8 +1057,8 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ backgroundColor: ((t.categories && t.categories.color) || '#cbd5e1') + '20' }}>
-                        <i data-lucide={(t.categories && t.categories.icon) || 'tag'} className="w-3.5 h-3.5" style={{ color: (t.categories && t.categories.color) || '#64748b' }}></i>
+                      <div className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ backgroundColor: catColor(t) }}>
+                        <i key={catIcon(t)} data-lucide={catIcon(t)} className="w-3.5 h-3.5 text-white"></i>
                       </div>
                       <span className="text-slate-700 font-bold">{(t.categories && t.categories.name) || 'อื่นๆ'}</span>
                     </div>
@@ -1089,8 +1096,8 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
               {/* Icon */}
               <div className="w-12 h-12 rounded-full flex-shrink-0 flex items-center justify-center shadow-sm"
-                style={{ backgroundColor: (t.categories && t.categories.color) || '#cbd5e1' }}>
-                <i data-lucide={(t.categories && t.categories.icon) || 'tag'} className="w-6 h-6 text-white"></i>
+                style={{ backgroundColor: catColor(t) }}>
+                <i key={catIcon(t)} data-lucide={catIcon(t)} className="w-6 h-6 text-white"></i>
               </div>
 
               {/* Details */}
