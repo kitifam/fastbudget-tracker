@@ -177,7 +177,7 @@ const SchedulesPage = {
             <div>
               <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1 ml-1">บัญชี</label>
               <select id="s-account" class="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-2xl text-sm font-bold focus:outline-none transition-all">
-                ${this.accounts.map(a => `<option value="${a.id}" ${s?.account_id === a.id ? 'selected' : ''}>${a.name}</option>`).join('')}
+                ${this.accounts.filter(a => a.use_account === 1 || s?.account_id === a.id).map(a => `<option value="${a.id}" ${s?.account_id === a.id ? 'selected' : ''}>${a.name}</option>`).join('')}
               </select>
             </div>
           </div>

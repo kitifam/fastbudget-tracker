@@ -125,10 +125,6 @@
         class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
         <i data-lucide="target" class="w-5 h-5"></i> Budgets
       </button>
-      <button onclick="navigate('templates')" data-page="templates"
-        class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
-        <i data-lucide="copy" class="w-5 h-5"></i> Templates
-      </button>
       <button onclick="navigate('reports')"
         class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
         data-page="reports">
@@ -139,7 +135,12 @@
         data-page="forecast">
         <i data-lucide="telescope" class="w-5 h-5"></i> Forecast
       </button>
-      <button onclick="navigate('settings')"
+      <button onclick="PreferencesPage.view = 'main'; navigate('preferences')"
+        class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
+        data-page="preferences">
+        <i data-lucide="sliders-horizontal" class="w-5 h-5"></i> Preferences
+      </button>
+      <button onclick="SettingsPage.view = 'main'; navigate('settings')"
         class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
         data-page="settings">
         <i data-lucide="settings" class="w-5 h-5"></i> Settings
@@ -186,6 +187,7 @@
   <div id="account-modal" class="hidden fixed inset-0 z-50"></div>
   <div id="investment-modal" class="hidden fixed inset-0 z-50"></div>
   <div id="cc-modal" class="hidden fixed inset-0 z-50"></div>
+  <div id="budget-modal" class="hidden fixed inset-0 z-50"></div>
 
   <!-- ========== SCRIPTS ========== -->
   <script src="https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js"></script>
@@ -205,21 +207,22 @@
   </script>
   <script src="js/toast.js?v=2"></script>
   <script src="js/auth.js?v=5"></script>
-  <script src="js/transaction-rules.js?v=3"></script>
-  <script src="js/db.js?v=22"></script>
+  <script src="js/transaction-rules.js?v=4"></script>
+  <script src="js/db.js?v=26"></script>
   <script src="js/fb-backup.js?v=1"></script>
   <script src="js/fb-sync.js?v=2"></script>
-  <script src="js/components/transactions.js?v=17"></script>
-  <script src="js/components/accounts.js?v=10"></script>
-  <script src="js/components/investments.js?v=16"></script>
-  <script type="text/babel" src="js/components/overview.jsx?v=11"></script>
-  <script src="js/components/creditcards.js?v=8"></script>
-  <script src="js/components/schedules.js?v=2"></script>
-  <script src="js/components/budgets.js?v=2"></script>
-  <script src="js/components/templates.js?v=2"></script>
+  <script src="js/components/transactions.js?v=22"></script>
+  <script src="js/components/accounts.js?v=17"></script>
+  <script src="js/components/investments.js?v=20"></script>
+  <script type="text/babel" src="js/components/overview.jsx?v=15"></script>
+  <script src="js/components/creditcards.js?v=14"></script>
+  <script src="js/components/schedules.js?v=3"></script>
+  <script src="js/components/budgets.js?v=4"></script>
+  <script src="js/components/preferences.js?v=1"></script>
+  <script src="js/components/summary.js?v=7"></script>
   <script src="js/components/reports.js?v=6"></script>
   <script src="js/components/forecast.js?v=1"></script>
-  <script src="js/components/settings.js?v=4"></script>
+  <script src="js/components/settings.js?v=7"></script>
 
   <script>
     // ===================================================
@@ -265,6 +268,7 @@
           window.sqliteDB = null;
           document.getElementById('db-mode').textContent = 'ยังไม่มีข้อมูล';
           hideDbPicker();
+          SettingsPage.view = 'backup';
           return navigate('settings');
         }
         window.onlineMeta = result.meta;
@@ -332,10 +336,11 @@
       try {
         const allowedPages = new Set([
           'overview', 'dashboard', 'transactions', 'accounts', 'investments', 'creditcards',
-          'schedules', 'budgets', 'templates', 'reports', 'forecast', 'settings'
+          'schedules', 'budgets', 'templates', 'reports', 'forecast', 'settings', 'summary', 'preferences'
         ]);
         if (!window.sqliteDB && page !== 'settings' && !_devMode) {
           page = 'settings';
+          SettingsPage.view = 'backup';
           history.replaceState(null, '', '#settings');
           Toast.show('กรุณา Import ไฟล์ .bak ก่อนใช้งาน', 'warning');
         }
@@ -361,8 +366,8 @@
           transactions: 'Transactions', accounts: 'Accounts',
           investments: 'Investments', creditcards: 'Credit Cards',
           schedules: 'Schedules', budgets: 'Budgets',
-          templates: 'Templates', reports: 'Reports',
-          forecast: 'Forecast', settings: 'Settings'
+          templates: 'Preferences', preferences: 'Preferences', reports: 'Reports',
+          forecast: 'Forecast', settings: 'Settings', summary: 'Summary'
         };
         const _titleEl = document.getElementById('mobile-page-title');
         if (_titleEl) _titleEl.textContent = _pageTitles[page] || page;
@@ -403,10 +408,18 @@
             html = await BudgetsPage.render(userId);
             break;
           case 'templates':
-            html = await TemplatesPage.render(userId);
+            PreferencesPage.view = 'templates';
+            html = await PreferencesPage.render();
+            break;
+          case 'preferences':
+            html = await PreferencesPage.render();
             break;
           case 'settings':
             html = await SettingsPage.render();
+            break;
+          case 'summary':
+            SummaryPage.views = [];
+            html = await SummaryPage.render();
             break;
           case 'overview':
           case 'dashboard':

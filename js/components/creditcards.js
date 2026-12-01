@@ -9,7 +9,6 @@ const CreditCardsPage = {
   userId: null,
   sortBy: 'due',
   sortOrder: 'asc',
-  cardsPerRow: window.innerWidth > 768 ? 3 : 2,
   showHidden: false,
 
   // ===== RENDER หน้าหลัก =====
@@ -28,6 +27,7 @@ const CreditCardsPage = {
     const activeCards = rawCards.filter(c => c.use_account === 1);
     const hiddenCards  = rawCards.filter(c => c.use_account !== 1);
     this.cards = activeCards;
+    this._allCards = rawCards;
 
     // Build display list
     let activeDisplay = activeCards.map(c => ({...c, _hidden: false}));
@@ -39,8 +39,8 @@ const CreditCardsPage = {
       if (this.sortBy === 'bank') {
         comparison = a.bank_name.localeCompare(b.bank_name);
       } else if (this.sortBy === 'due') {
-        const dueA = this._getNextDueDate(a.due_date).daysLeft ?? Infinity;
-        const dueB = this._getNextDueDate(b.due_date).daysLeft ?? Infinity;
+        const dueA = this._cycle(a)?.daysLeft ?? Infinity;
+        const dueB = this._cycle(b)?.daysLeft ?? Infinity;
         comparison = dueA - dueB;
       } else if (this.sortBy === 'balance') {
         const balA = Math.abs(parseFloat(a.accounts?.balance || 0));
@@ -56,13 +56,12 @@ const CreditCardsPage = {
     activeDisplay.sort(sortFn);
     hiddenDisplay.sort(sortFn);
 
-    const displayCards = this.showHidden
-      ? [...activeDisplay, ...hiddenDisplay]
-      : activeDisplay;
+    // Show either Normal or Hidden cards; the summary follows what is shown
+    const displayCards = this.showHidden ? hiddenDisplay.map(c => ({ ...c, _hidden: false })) : activeDisplay;
+    const shownCards = this.showHidden ? hiddenCards : activeCards;
 
-    // Summary — active cards only
-    const totalLimit = activeCards.reduce((s, c) => s + (c.credit_limit || 0), 0);
-    const totalUsed  = activeCards.reduce((s, c) => s + Math.abs(parseFloat(c.accounts?.balance || 0)), 0);
+    const totalLimit = shownCards.reduce((s, c) => s + (c.credit_limit || 0), 0);
+    const totalUsed  = shownCards.reduce((s, c) => s + Math.abs(parseFloat(c.accounts?.balance || 0)), 0);
     const totalAvail = totalLimit - totalUsed;
 
     const hiddenCount = hiddenCards.length;
@@ -94,32 +93,21 @@ const CreditCardsPage = {
                  <i data-lucide="${this.sortOrder === 'asc' ? 'sort-asc' : 'sort-desc'}" class="w-4 h-4"></i>
                </button>
                ${hiddenCount > 0 ? `
-                 <button onclick="CreditCardsPage.toggleHidden()"
-                   class="ml-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap border
-                   ${this.showHidden ? 'bg-slate-500 text-white border-slate-500' : 'bg-white text-slate-500 border-slate-300 hover:bg-slate-50'}">
-                   ${this.showHidden ? 'ซ่อน Hidden' : `แสดง Hidden (${hiddenCount})`}
-                 </button>
+                 <label class="ml-2 flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200 shadow-sm cursor-pointer select-none whitespace-nowrap"
+                        title="สลับแสดงบัตร Normal / Hidden">
+                   <span class="text-xs font-medium ${this.showHidden ? 'text-slate-400' : 'text-blue-600'}">Normal</span>
+                   <input type="checkbox" class="sr-only peer" ${this.showHidden ? 'checked' : ''} onchange="CreditCardsPage.toggleHidden()">
+                   <span class="relative w-9 h-5 rounded-full bg-slate-300 peer-checked:bg-blue-500 transition-colors
+                                after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:rounded-full after:bg-white after:shadow
+                                after:transition-transform peer-checked:after:translate-x-4"></span>
+                   <span class="text-xs font-medium ${this.showHidden ? 'text-blue-600' : 'text-slate-400'}">Hidden (${hiddenCount})</span>
+                 </label>
                ` : ''}
             </div>
 
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-3 px-3 py-1.5 bg-white rounded-lg border border-slate-200 shadow-sm">
-                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">ขนาด:</span>
-                <input type="range" min="1" max="4" value="${this.cardsPerRow}"
-                  oninput="CreditCardsPage.setGridCols(this.value)"
-                  class="w-24 h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-500">
-                <span id="cc-grid-val" class="text-xs font-bold text-blue-600 min-w-[12px] text-center">${this.cardsPerRow}</span>
-              </div>
-              <div></div>
-            </div>
           </div>
 
-          <div id="cc-grid" class="grid gap-6 mt-6">
-            <style>
-               #cc-grid { grid-template-columns: repeat(${this.cardsPerRow}, minmax(0, 1fr)); }
-               @media (max-width: 1024px) { #cc-grid { grid-template-columns: repeat(${Math.min(this.cardsPerRow, 2)}, minmax(0, 1fr)); } }
-               @media (max-width: 640px) { #cc-grid { grid-template-columns: repeat(1, minmax(0, 1fr)); } }
-            </style>
+          <div id="cc-grid" class="flex flex-col gap-3 mt-6 max-w-3xl">
             ${displayCards.length > 0
         ? displayCards.map(c => this._renderCard(c)).join('')
         : this._renderEmpty()
@@ -134,37 +122,20 @@ const CreditCardsPage = {
   _renderSummary(totalLimit, totalUsed, totalAvail) {
     const usedPct = totalLimit > 0 ? Math.round((totalUsed / totalLimit) * 100) : 0;
 
+    const cell = (icon, color, label, value, valueClass) => `
+      <div class="flex-1 min-w-0 px-2 sm:px-3 py-2">
+        <span class="flex items-center gap-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-widest truncate">
+          <i data-lucide="${icon}" class="w-3.5 h-3.5 ${color} shrink-0"></i>${label}
+        </span>
+        <span class="block text-base sm:text-2xl font-bold font-number truncate ${valueClass}">${value}</span>
+      </div>`;
+
     return `
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
-          <div class="bg-white rounded-xl shadow-sm p-4 card-hover">
-            <div class="flex items-center gap-2 mb-1">
-              <div class="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center">
-                <i data-lucide="credit-card" class="w-4 h-4 text-blue-500"></i>
-              </div>
-              <span class="text-xs font-medium text-slate-500">วงเงินรวม</span>
-            </div>
-            <p class="text-lg font-bold font-number text-slate-800">${Format.money(totalLimit)}</p>
-          </div>
-  
-          <div class="bg-white rounded-xl shadow-sm p-4 card-hover">
-            <div class="flex items-center gap-2 mb-1">
-              <div class="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center">
-                <i data-lucide="trending-down" class="w-4 h-4 text-red-500"></i>
-              </div>
-              <span class="text-xs font-medium text-slate-500">ยอดค้างชำระ (${usedPct}%)</span>
-            </div>
-            <p class="text-lg font-bold font-number text-red-500">${Format.money(totalUsed)}</p>
-          </div>
-  
-          <div class="bg-white rounded-xl shadow-sm p-4 card-hover">
-            <div class="flex items-center gap-2 mb-1">
-              <div class="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center">
-                <i data-lucide="check-circle" class="w-4 h-4 text-emerald-500"></i>
-              </div>
-              <span class="text-xs font-medium text-slate-500">เครดิตคงเหลือ</span>
-            </div>
-            <p class="text-lg font-bold font-number text-emerald-600">${Format.money(totalAvail)}</p>
-          </div>
+        <div class="bg-white rounded-xl border-2 border-slate-100 p-2 sm:p-3 mb-6 flex items-center gap-2 sm:gap-3"
+             title="วงเงินรวม ${Format.money(totalLimit)}">
+          ${cell('trending-down', 'text-red-500', `ยอดค้างชำระ (${usedPct}%)`, Format.money(totalUsed), 'text-red-500')}
+          <span class="w-px self-stretch bg-slate-200"></span>
+          ${cell('check-circle', 'text-emerald-500', 'เครดิตคงเหลือ', Format.money(totalAvail), 'text-emerald-600')}
         </div>
       `;
   },
@@ -173,61 +144,188 @@ const CreditCardsPage = {
 
   _renderCard(card) {
     const balance = Math.abs(parseFloat(card.accounts?.balance || 0));
-    const color = this._getAutoBankColor(card.bank_name, card.accounts?.color);
-    const hiddenClass = card._hidden ? 'opacity-50 saturate-0' : '';
-
-    const showStatement = this.sortBy === 'statement';
-    const dateLabel = showStatement ? 'วันตัดรอบ' : 'ครบกำหนดชำระ';
-    const dateValue = showStatement ? card.statement_date : card.due_date;
-
-    const dueInfo = this._getNextDueDate(card.due_date);
+    const color = card.use_account !== 1 ? '#9ca3af' : this._getAutoBankColor(card.bank_name, card.accounts?.color);
+    const cycle = this._cycle(card);
+    const urgent = cycle && cycle.daysLeft < 7;
+    const dueText = cycle
+      ? `ครบกำหนด ${this._mdy(cycle.bill)} <span class="ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${urgent ? 'bg-red-600 text-white shadow' : 'bg-white/25'}">${cycle.daysLeft === 0 ? 'วันนี้' : `อีก ${cycle.daysLeft} วัน`}</span>`
+      : 'ตัดอัตโนมัติ';
+    const btn = (fn, icon, label) => `
+      <button onclick="event.stopPropagation(); CreditCardsPage.${fn}" title="${label}" aria-label="${label}"
+        class="w-10 h-10 rounded-xl bg-white/20 hover:bg-white/35 flex items-center justify-center transition-colors">
+        <i data-lucide="${icon}" class="w-5 h-5 text-white"></i>
+      </button>`;
 
     return `
-        <div class="group cursor-pointer ${hiddenClass}" onclick="CreditCardsPage.viewTransactions('${card.account_id}')">
-          <!-- Card visual -->
-          <div class="rounded-2xl p-6 text-white relative overflow-hidden shadow-lg transition-transform hover:scale-[1.02] duration-300 min-h-[180px] flex flex-col justify-between"
-               style="background: linear-gradient(135deg, ${color}, ${color}EE)">
-  
-            <!-- Chip & Bank -->
-            <div class="relative z-10 flex items-start justify-between">
-               <div class="flex-1">
-                  <div class="w-12 h-8 bg-yellow-400/80 rounded mb-3 shadow-inner flex items-center justify-center">
-                     <span class="text-[10px] font-mono font-bold text-yellow-900/60 tracking-wider">${card.last_four || '••••'}</span>
-                  </div>
-                  <p class="text-lg font-bold tracking-tight">${card.bank_name}</p>
-               </div>
-               <div class="flex gap-1 ml-4">
-                  <button onclick="event.stopPropagation(); CreditCardsPage.openPaymentModal('${card.id}')"
-                    class="p-2 bg-white/20 hover:bg-white/30 rounded-full transition-colors" title="จ่ายบิล/โอนเงินเข้า">
-                    <i data-lucide="arrow-right-left" class="w-4 h-4 text-white"></i>
-                  </button>
-               </div>
-            </div>
-
-            <div class="flex-1"></div>
-
-            <!-- Balance & Date -->
-            <div class="relative z-10 flex items-end justify-between border-t border-white/20 pt-4">
-               <div>
-                  <p class="text-[10px] opacity-70 uppercase tracking-widest mb-1">ยอดค้างชำระ</p>
-                  <p class="text-2xl font-bold font-number">${Format.money(balance)}</p>
-               </div>
-               <div class="text-right">
-                  <p class="text-[10px] opacity-70 uppercase tracking-widest mb-1">${dateLabel}</p>
-                  <p class="text-sm font-medium">${dateValue ? `ทุกวันที่ ${dateValue}` : 'ตัดอัตโนมัติ'}</p>
-                  ${!showStatement && dueInfo && dueInfo.daysLeft <= 7 ? `
-                    <p class="text-[10px] font-bold mt-1 text-white bg-red-500/80 px-2 py-0.5 rounded-full inline-block">
-                      อีก ${dueInfo.daysLeft} วัน
-                    </p>
-                  ` : ''}
-               </div>
-            </div>
-
-            <!-- Background subtle pattern -->
-            <div class="absolute -right-10 -bottom-10 w-40 h-40 bg-white/5 rounded-full blur-2xl"></div>
+      <div onclick="CreditCardsPage.viewTransactions('${card.account_id}')"
+        class="rounded-2xl px-5 py-4 text-white shadow-md cursor-pointer transition-transform hover:scale-[1.01]"
+        style="background: linear-gradient(135deg, ${color}, ${color}EE)">
+        <div class="flex items-start justify-between gap-3">
+          <h3 class="text-lg font-bold leading-snug break-words min-w-0 flex items-center gap-2">
+            <i data-lucide="credit-card" class="w-4 h-4 opacity-80 shrink-0"></i>${SettingsPage.esc(card.bank_name)}
+          </h3>
+          <p class="text-lg font-bold font-number whitespace-nowrap" title="ยอดค้างชำระ">${Format.money(balance)}</p>
+        </div>
+        <div class="flex items-center justify-between gap-3 mt-2">
+          <div class="min-w-0 text-xs leading-relaxed">
+            <p class="truncate">${dueText}</p>
+            ${cycle ? `<p class="opacity-75 truncate">รอบ ${this._md(cycle.start)}-${this._md(cycle.end)}</p>` : ''}
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${btn(`addExpense('${card.id}')`, 'plus', 'Add expense')}
+            ${btn(`openPaymentModal('${card.id}')`, 'banknote', 'Payment')}
+            ${btn(`openDetails('${card.id}')`, 'eye', 'Details')}
+            ${btn(`openOptions('${card.id}')`, 'more-vertical', 'Options')}
           </div>
         </div>
-      `;
+      </div>
+    `;
+  },
+
+  _mdy(d) {
+    return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`;
+  },
+
+  _md(d) {
+    return `${d.getDate()}/${d.getMonth() + 1}`;
+  },
+
+  // Next bill = the next "payment day" from today (never more than 31 days away).
+  // Its statement period is the one that closed before it: from the last "starting day" up to the bill, minus one month, to the day before.
+  _cycle(card) {
+    const startDay = card.statement_date, payDay = card.due_date;
+    if (!startDay || startDay <= 0 || !payDay || payDay <= 0) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const dayIn = (y, m, d) => new Date(y, m, Math.min(d, new Date(y, m + 1, 0).getDate()));
+    let bill = dayIn(today.getFullYear(), today.getMonth(), payDay);
+    if (bill < today) bill = dayIn(today.getFullYear(), today.getMonth() + 1, payDay);
+    let next = dayIn(bill.getFullYear(), bill.getMonth(), startDay);
+    if (next > bill) next = dayIn(bill.getFullYear(), bill.getMonth() - 1, startDay);
+    const end = new Date(next.getFullYear(), next.getMonth(), next.getDate() - 1);
+    const start = dayIn(next.getFullYear(), next.getMonth() - 1, startDay);
+    const daysLeft = Math.round((bill - today) / 86400000);
+    return { start, end, bill, daysLeft };
+  },
+
+  _card(id) {
+    return this._allCards.find(c => String(c.id) === String(id));
+  },
+
+  addExpense(id) {
+    TransactionsPage.handleQuickAdd('expense', this._card(id)?.bank_name || null);
+  },
+
+  openOptions(id) {
+    const card = this._card(id);
+    if (!card) return;
+    const item = (icon, color, label, fn) => `
+      <button onclick="${fn}" class="w-full flex items-center gap-6 px-8 py-4 hover:bg-slate-50 text-left text-lg text-slate-800">
+        <i data-lucide="${icon}" class="w-8 h-8 ${color} shrink-0"></i>${label}</button>`;
+    const modal = document.getElementById('cc-modal');
+    modal.className = 'fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4';
+    modal.innerHTML = `
+      <div class="absolute inset-0 bg-black/40" onclick="CreditCardsPage.closeModal()"></div>
+      <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto py-6 animate-fade-in-up">
+        <h3 class="text-center text-2xl font-bold text-slate-800 mb-3 px-6">${SettingsPage.esc(card.bank_name)}</h3>
+        ${item('arrow-right-left', 'text-emerald-500', 'Transfer money', `CreditCardsPage.transferFrom('${card.id}')`)}
+        ${item('pencil', 'text-blue-500', 'Edit credit card', `CreditCardsPage.closeModal(); SettingsPage.openCardForm(${card.id})`)}
+        ${item('archive', 'text-slate-600', 'Archive', `CreditCardsPage.archive('${card.id}')`)}
+        ${item('trash-2', 'text-red-600', 'Delete credit card', `CreditCardsPage.closeModal(); SettingsPage.deleteItem('card', ${card.id})`)}
+      </div>`;
+    lucide.createIcons();
+  },
+
+  transferFrom(id) {
+    this.closeModal();
+    TransactionsPage.openTransfer(this._card(id)?.bank_name || '', '');
+  },
+
+  async archive(id) {
+    const row = DB.getManageCards().find(c => String(c.id) === String(id));
+    if (!row || !confirm(`Archive "${row.name}"?\n\nบัตรจะถูกปิด (เปิดใหม่ได้ที่ Settings > บัตรเครดิต)`)) return;
+    const { error } = await DB.saveCard({
+      id: row.id, name: row.name, associated_account: row.associated_account, amount_limit: row.amount_limit,
+      starting_day: row.starting_day, payment_day: row.payment_day, interest_rate: row.interest_rate,
+      use_account: 0, notes: row.notes || ''
+    });
+    if (error) return Toast.show(error.message, 'error');
+    Toast.show('Archive แล้ว', 'success');
+    this.closeModal();
+    await this.refresh();
+  },
+
+  // ===== DETAILS =====
+
+  openDetails(id) {
+    const card = this._card(id);
+    if (!card) return;
+    const info = DB._query('SELECT COALESCE(creation_date, creation_time_ms) AS created FROM credit_cards WHERE _id = ?', [card.id])[0] || {};
+    const lastUsed = DB._query('SELECT MAX(date) AS d FROM income_or_expense WHERE account = ?', [card.bank_name])[0]?.d;
+    const cycle = this._cycle(card);
+    const due = Math.abs(parseFloat(card.accounts?.balance || 0));
+    const money = v => '฿' + (v < 0 ? '-' : '') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const now = new Date();
+    const months = [];
+    const ph = DB.TRANSFER_CATEGORIES.map(() => '?').join(',');
+    for (let i = 6; i >= 0; i--) {
+      const s = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const e = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59, 999);
+      const v = DB._query(`SELECT COALESCE(SUM(value), 0) AS v FROM income_or_expense
+                           WHERE account = ? AND i_e = 0 AND date >= ? AND date <= ? AND category NOT IN (${ph})`,
+                          [card.bank_name, s.getTime(), e.getTime(), ...DB.TRANSFER_CATEGORIES])[0].v;
+      months.push({ label: `${String(s.getMonth() + 1).padStart(2, '0')}/${String(s.getFullYear()).slice(2)}`,
+                    title: s.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), value: v });
+    }
+    const max = Math.max(...months.map(m => m.value), 1);
+    const bars = months.map(m => `
+      <div class="flex-1 flex flex-col items-center justify-end gap-1 h-full">
+        <span class="text-[11px] text-slate-700">${Math.round(m.value).toLocaleString('en-US')}</span>
+        <div class="w-full max-w-[40px] rounded-t-lg bg-[#f44336]" style="height:${(m.value / max) * 100}%"></div>
+        <span class="text-[11px] text-slate-600">${m.label}</span>
+      </div>`).join('');
+    const line = (icon, label, value, cls = 'text-slate-800') => `
+      <div class="flex items-center gap-4 py-1.5"><i data-lucide="${icon}" class="w-7 h-7 text-slate-800 shrink-0"></i>
+        <span class="flex-1 text-lg text-slate-800">${label}</span><span class="text-lg text-right ${cls}">${value}</span></div>`;
+    const fmtMs = ms => ms ? this._mdy(new Date(ms)) : '-';
+
+    const modal = document.getElementById('cc-modal');
+    modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4';
+    modal.innerHTML = `
+      <div class="absolute inset-0 bg-black/40" onclick="CreditCardsPage.closeModal()"></div>
+      <div class="relative w-full max-w-lg max-h-[95vh] overflow-y-auto rounded-3xl shadow-2xl" style="background: linear-gradient(180deg, #2196f3 0px, #90caf9 260px, #eef2f7 520px)">
+        <div class="flex items-center gap-3 px-4 pt-4">
+          <button onclick="CreditCardsPage.closeModal()" class="p-1 text-white hover:bg-white/20 rounded-full" aria-label="Back"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
+          <h2 class="flex-1 text-center text-white text-2xl font-bold pr-8">${SettingsPage.esc(card.bank_name)} (THB)</h2>
+        </div>
+        <div class="p-3 space-y-3">
+          <div class="bg-white rounded-3xl px-5 py-4">
+            ${line('hand-coins', 'Amount due:', money(due), due > 0 ? 'text-[#e53935] font-bold' : 'text-[#2e9e3e] font-bold')}
+            ${line('banknote', 'Account:', SettingsPage.esc(card.associated_account || '-'))}
+            ${line('credit-card', 'Limit:', money(card.credit_limit || 0))}
+            ${line('percent', 'Interest rate:', `${(card.interest_rate || 0).toFixed(2)} %`)}
+            ${line('calendar-sync', 'Starting day:', card.statement_date || '-')}
+            ${line('calendar-check', 'Payment day:', card.due_date || '-')}
+            ${cycle ? `<p class="text-center text-slate-500 leading-snug my-1">Period: ${this._mdy(cycle.start)} - ${this._mdy(cycle.end)}<br>
+              Monthly credit card bill: ${this._mdy(cycle.bill)} (อีก ${cycle.daysLeft} วัน)</p>` : ''}
+            ${line('calendar', 'Creation date:', fmtMs(info.created))}
+            ${line('calendar-clock', 'Last used:', fmtMs(lastUsed))}
+          </div>
+          <div class="bg-[#eef6fd] rounded-3xl p-4">
+            <div class="flex items-end gap-2 h-48 border-b-2 border-slate-400">${bars}</div>
+          </div>
+          <div class="bg-white rounded-3xl overflow-hidden">
+            <p class="text-center text-xl font-bold text-slate-800 pt-4 pb-2">Expenses</p>
+            ${[...months].reverse().map(m => `
+              <div class="flex items-center justify-between px-5 py-3 border-t border-slate-100">
+                <span class="text-lg text-slate-800">${m.title}</span>
+                <span class="text-lg ${m.value ? 'text-[#e53935]' : 'text-slate-800'}">${money(-m.value)}</span>
+              </div>`).join('')}
+          </div>
+        </div>
+      </div>`;
+    lucide.createIcons();
   },
 
   // คำนวณวันครบกำหนดถัดไป (null-safe: null/0/-1 = Autopay)
@@ -550,10 +648,6 @@ const CreditCardsPage = {
 
   toggleHidden() { this.showHidden = !this.showHidden; this.refresh(); },
 
-  setGridCols(val) {
-    this.cardsPerRow = parseInt(val);
-    this.refresh();
-  },
 
   _getAutoBankColor(bankName, userColor) {
     if (typeof getBrandColor === 'function') {
@@ -564,12 +658,12 @@ const CreditCardsPage = {
 
   async viewTransactions(cardId) {
     // Filter transactions by credit card name (credit cards are not in the account table)
-    const card = this.cards.find(c => String(c.id) === String(cardId) || String(c.account_id) === String(cardId));
+    const card = this._allCards.find(c => String(c.id) === String(cardId) || String(c.account_id) === String(cardId));
     if (typeof TransactionsPage !== 'undefined') {
+      const now = new Date();
       TransactionsPage.resetContextFilters({
         search: card ? card.bank_name : '',
-        showSearch: true,
-        excludeCategories: ['CCARD_Manual_Bill', 'Transfer between accounts']
+        period: 'months', selectedYear: now.getFullYear(), selectedMonth: now.getMonth(), selectedDay: now.getDate()
       });
     }
     navigate('transactions');
@@ -578,7 +672,7 @@ const CreditCardsPage = {
   // ===== PAYMENT MODAL =====
 
   async openPaymentModal(cardId) {
-    const card = this.cards.find(c => String(c.id) === String(cardId));
+    const card = this._allCards.find(c => String(c.id) === String(cardId));
     await TransactionsPage.openCardPayment(card?.bank_name || '');
   },
 

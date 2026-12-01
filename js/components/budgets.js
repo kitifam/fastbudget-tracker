@@ -154,7 +154,7 @@ const BudgetsPage = {
           <div class="lg:hidden bg-blue-600 -mx-2 sm:-mx-4 md:-mx-6 -mt-2 sm:-mt-4 md:-mt-6 px-4 py-3 mb-5 flex items-center justify-between shadow-md">
             <h1 class="text-white font-bold text-lg">Budgets</h1>
             ${this.activeTab === 'current' ? `
-            <button onclick="BudgetsPage.openModal()" class="bg-white/20 hover:bg-white/30 text-white p-2 rounded-full transition-colors">
+            <button onclick="BudgetsPage.openBudgetForm()" class="bg-white/20 hover:bg-white/30 text-white p-2 rounded-full transition-colors">
               <i data-lucide="plus" class="w-5 h-5"></i>
             </button>` : '<div class="w-9"></div>'}
           </div>
@@ -165,7 +165,7 @@ const BudgetsPage = {
               <p class="text-sm text-slate-500 mt-1">ติดตามงบประมาณรายหมวดหมู่</p>
             </div>
             ${this.activeTab === 'current' ? `
-            <button onclick="BudgetsPage.openModal()"
+            <button onclick="BudgetsPage.openBudgetForm()"
               class="inline-flex items-center gap-2 bg-blue-500 hover:bg-blue-600
                      text-white px-4 py-2.5 rounded-lg font-medium text-sm
                      transition-colors active:scale-[0.98]">
@@ -204,7 +204,7 @@ const BudgetsPage = {
           </div>
 
           ${this.activeTab === 'current'
-            ? this._renderCurrentTab(totalBudget, totalSpent)
+            ? this._renderCurrentTab()
           : this.activeTab === 'recommend'
               ? this._renderRecommendTab()
               : this._renderCompareTab()
@@ -216,18 +216,325 @@ const BudgetsPage = {
       onProgress?.(100, 'พร้อมแสดงผล');
     },
 
-    // ===== TAB: งบปัจจุบัน =====
+    // ===== TAB: งบปัจจุบัน (แบบแอป Fast Budget: เลื่อนดูทีละเดือน) =====
 
-    _renderCurrentTab(totalBudget, totalSpent) {
+    _budgetMonth() {
+      const now = new Date();
+      if (!this.viewMonth) this.viewMonth = [now.getFullYear(), now.getMonth()];
+      return this.viewMonth;
+    },
+
+    shiftBudgetMonth(offset) {
+      const [y, m] = this._budgetMonth();
+      const d = new Date(y, m + offset, 1);
+      this.viewMonth = [d.getFullYear(), d.getMonth()];
+      this._redrawCurrent();
+    },
+
+    _redrawCurrent() {
+      const box = document.getElementById('budget-current');
+      if (!box) return this.refresh();
+      box.outerHTML = this._renderCurrentTab();
+      lucide.createIcons();
+    },
+
+    _budgetCats(b) {
+      return b.category === '_all_categories_' ? null : b.category.split(',').map(s => s.trim()).filter(Boolean);
+    },
+
+    // Spent = expenses in the listed categories (or all non-transfer expenses) within the period, optionally on one account
+    _budgetSpent(b, fromMs, toMs) {
+      const cats = this._budgetCats(b);
+      let sql = 'SELECT COALESCE(SUM(value), 0) AS v FROM income_or_expense WHERE i_e = 0 AND date >= ? AND date <= ?';
+      const p = [fromMs, toMs];
+      if (cats) {
+        sql += ` AND category IN (${cats.map(() => '?').join(',')})`;
+        p.push(...cats);
+      } else {
+        sql += ` AND category NOT IN (${DB.TRANSFER_CATEGORIES.map(() => '?').join(',')})`;
+        p.push(...DB.TRANSFER_CATEGORIES);
+      }
+      if (b.account) { sql += ' AND account = ?'; p.push(b.account); }
+      return DB._query(sql, p)[0].v;
+    },
+
+    _budgetRows() {
+      const [y, m] = this._budgetMonth();
+      const start = new Date(y, m, 1), end = new Date(y, m + 1, 0);
+      const fromMs = DB._dateToStartMs(DB._msToDate(start.getTime()));
+      const toMs = DB._dateToEndMs(DB._msToDate(end.getTime()));
+      const icons = {};
+      DB._query('SELECT name, icon_name FROM categories_table WHERE ei = 0').forEach(c => { if (!(c.name in icons)) icons[c.name] = c.icon_name; });
+      return DB._query('SELECT _id AS id, name, category, value, account, icon_name, old_periods, creation_time_ms FROM budget ORDER BY position ASC, _id ASC').map(b => {
+        const cats = this._budgetCats(b);
+        const spent = this._budgetSpent(b, fromMs, toMs);
+        return {
+          ...b, cats, spent, start, end, limit: this._limitFor(b, y, m),
+          title: cats ? b.name : 'All categories',
+          icon: b.icon_name || (cats ? icons[cats[0]] : null)
+        };
+      });
+    },
+
+    _renderCurrentTab() {
+      const [y, m] = this._budgetMonth();
+      const now = new Date();
+      const isCurrent = y === now.getFullYear() && m === now.getMonth();
+      const title = isCurrent ? 'Monthly budgets' : `${new Date(y, m, 1).toLocaleDateString('en-US', { month: 'long' })} - ${y}`;
+      const rows = this._budgetRows();
+      this._rows = rows;
       return `
-        ${this._renderSummary(totalBudget, totalSpent)}
-        <div id="budgets-list" class="space-y-3">
-          ${this.budgets.filter(b => b.period === 'monthly' || b.period === 'yearly' || b.period === 'weekly').length > 0
-            ? this.budgets.map((b, i) => this._renderBudgetCard(b, i)).join('')
-            : this._renderEmpty()
-          }
-        </div>
-      `;
+        <div id="budget-current" class="bg-white rounded-3xl shadow-sm overflow-hidden max-w-3xl">
+          <div class="bg-[#90caf9] flex items-center justify-between px-4 py-2">
+            <button onclick="BudgetsPage.shiftBudgetMonth(-1)" class="p-2 text-white hover:bg-white/20 rounded-full" aria-label="Previous month"><i data-lucide="chevron-left" class="w-8 h-8"></i></button>
+            <h2 class="text-xl font-bold text-slate-800">${title}</h2>
+            <button onclick="BudgetsPage.shiftBudgetMonth(1)" class="p-2 text-white hover:bg-white/20 rounded-full" aria-label="Next month"><i data-lucide="chevron-right" class="w-8 h-8"></i></button>
+          </div>
+          ${rows.length ? rows.map((b, i) => this._renderBudgetRow(b, i, isCurrent ? now : null)).join('<div class="mx-5 border-t border-slate-200"></div>') : this._renderEmpty()}
+        </div>`;
+    },
+
+    _renderBudgetRow(b, index, today) {
+      const limit = b.limit;
+      const pct = limit > 0 ? Math.round((b.spent / limit) * 100) : 0;
+      const tone = pct > 100 ? { bar: '#f44336', text: 'text-[#e53935]' }
+        : pct >= 90 ? { bar: '#ff9800', text: 'text-[#f57c00]' }
+        : { bar: '#4caf50', text: 'text-slate-800' };
+      const residual = limit - b.spent;
+      const money = v => '฿' + (v < 0 ? '-' : '') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const mdy = d => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`;
+      const days = b.end.getDate();
+      const todayPos = today ? ((today.getDate() - 1) / Math.max(days - 1, 1)) * 100 : null;
+      const iconColor = b.cats ? TransactionsPage._categoryColor(b.icon) : '#f5b942';
+      const icon = b.cats ? TransactionsPage._safeIcon(b.icon || 'tag') : 'chart-pie';
+      return `
+        <button onclick="BudgetsPage.openBudgetOptions(${index})" class="w-full text-left px-5 py-4 hover:bg-slate-50 transition-colors">
+          <p class="text-xl font-bold text-slate-800 mb-1">${this._esc(b.title)}${b.account ? ` <span class="text-base font-normal text-slate-500 ml-2">(${this._esc(b.account)})</span>` : ''}</p>
+          <div class="flex items-start gap-4">
+            <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center shrink-0 shadow-sm" style="background:${iconColor};color:white">
+              <i data-lucide="${icon}" class="w-8 h-8 sm:w-10 sm:h-10"></i>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="grid grid-cols-3 text-sm sm:text-base text-slate-600">
+                <span>${mdy(b.start)}</span><span class="text-center font-bold ${tone.text}">${pct}%</span><span class="text-right">${mdy(b.end)}</span>
+              </div>
+              <div class="relative h-3 my-2 rounded-full bg-slate-200">
+                <div class="absolute inset-y-0 left-0 rounded-full" style="width:${Math.min(pct, 100)}%;background:${tone.bar}"></div>
+                ${todayPos !== null ? `<div class="absolute -top-1.5 -bottom-1.5 w-0.5 bg-slate-900" style="left:${todayPos}%" title="วันนี้"></div>` : ''}
+              </div>
+              <div class="grid grid-cols-3 text-sm sm:text-base">
+                <span class="text-slate-600">${money(0)}</span>
+                <span class="text-center ${pct >= 90 ? tone.text : 'text-slate-700'}">${money(b.spent)}</span>
+                <span class="text-right text-slate-700">${money(limit)}</span>
+              </div>
+              <p class="mt-1 text-sm sm:text-base text-slate-700">Residual amount: <b>${money(Math.max(residual, 0))}</b>
+                ${residual < 0 ? `<b class="text-[#e53935] ml-1">(${money(residual)})</b>` : ''}</p>
+            </div>
+          </div>
+        </button>`;
+    },
+
+    _esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    },
+
+    openBudgetOptions(index) {
+      const b = this._rows[index];
+      if (!b) return;
+      const item = (icon, color, label, fn) => `
+        <button onclick="${fn}" class="w-full flex items-center gap-6 px-8 py-4 hover:bg-slate-50 text-left text-lg text-slate-800">
+          <i data-lucide="${icon}" class="w-8 h-8 ${color} shrink-0"></i>${label}</button>`;
+      const modal = document.getElementById('budget-modal');
+      modal.className = 'fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4';
+      modal.innerHTML = `
+        <div class="absolute inset-0 bg-black/40" onclick="BudgetsPage.closeModal()"></div>
+        <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto py-6 animate-fade-in-up">
+          <h3 class="text-center text-2xl font-bold text-slate-800 mb-3 px-6">Budget options</h3>
+          <p class="px-8 text-lg text-slate-800">Categories: ${b.cats ? this._esc(b.cats.join(', ')) : 'All categories'}</p>
+          <p class="px-8 text-lg text-slate-800 mt-2 mb-2">Accounts: ${b.account ? this._esc(b.account) : 'All accounts'}</p>
+          ${item('list', 'text-rose-500', 'Transactions', `BudgetsPage.budgetTransactions(${index})`)}
+          ${item('pencil', 'text-blue-500', 'Edit budget', `BudgetsPage.openBudgetForm(${index})`)}
+          ${item('arrow-up-down', 'text-sky-500', 'Reorder budget', 'BudgetsPage.openReorder()')}
+          ${item('trash-2', 'text-red-600', 'Delete budget', `BudgetsPage.confirmDelete('${b.id}', ${JSON.stringify(b.title).replace(/"/g, '&quot;')})`)}
+        </div>`;
+      lucide.createIcons();
+    },
+
+    async budgetTransactions(index) {
+      const b = this._rows[index];
+      this.closeModal();
+      const ymd = d => DB._msToDate(d.getTime());
+      await navigate('summary');
+      SummaryPage.open({ kind: 'cat-tx', title: b.title, names: b.cats, ei: 0, from: ymd(b.start), to: ymd(b.end), account: b.account || '', returnTo: 'budgets' });
+    },
+
+    // Limit for a given month: Fast Budget keeps "monthIndex:value#...!yyyymmdd" in old_periods,
+    // monthIndex counted from the budget's creation month
+    _limitFor(b, y, m) {
+      const body = String(b.old_periods || '').split('!')[0];
+      if (!body || !b.creation_time_ms) return b.value || 0;
+      const c = new Date(b.creation_time_ms);
+      const idx = (y * 12 + m) - (c.getFullYear() * 12 + c.getMonth());
+      let limit = null;
+      for (const part of body.split('#')) {
+        const [i, v] = part.split(':').map(Number);
+        if (Number.isFinite(i) && Number.isFinite(v) && i <= idx) limit = v;
+      }
+      return limit ?? (b.value || 0);
+    },
+
+    // ===== ADD / EDIT (same fields as the app) =====
+
+    openBudgetForm(index = null) {
+      const b = index === null ? null : this._rows[index];
+      this._form = {
+        id: b?.id || null,
+        all: b ? !b.cats : false,
+        cats: new Set(b?.cats || []),
+        icon: b?.icon_name || ''
+      };
+      const cats = DB.buildCategoryTree(DB._query(
+        `SELECT _id AS id, name, icon_name AS icon, parent_id, position FROM categories_table WHERE ei = 0 ORDER BY position, name`)
+        .filter(c => !DB.isTransferCategory(c.name)));
+      const accounts = [
+        ...DB._query('SELECT name FROM account WHERE use_account = 1 OR name = ?', [b?.account || '']),
+        ...DB._query('SELECT name FROM credit_cards WHERE use_account = 1 OR name = ?', [b?.account || ''])
+      ].map(r => r.name).sort((x, y) => x.localeCompare(y, 'th', { numeric: true }));
+      const icons = Object.keys(TransactionsPage._IC_ICON_MAP);
+      const field = 'w-full border border-slate-300 rounded-xl px-4 py-3 text-base focus:outline-none focus:border-[#2196f3]';
+      const row = (icon, label, control) => `
+        <div class="flex items-center gap-4"><i data-lucide="${icon}" class="w-7 h-7 text-slate-800 shrink-0"></i>
+          <span class="w-28 shrink-0 text-lg text-slate-800">${label}</span><div class="flex-1 min-w-0">${control}</div></div>`;
+      const catItem = (c, child) => `
+        <label class="flex items-center gap-3 py-1.5 ${child ? 'pl-8' : ''} cursor-pointer">
+          <input type="checkbox" class="bf-cat w-5 h-5 accent-[#2196f3]" value="${this._esc(c.name)}" ${this._form.cats.has(c.name) ? 'checked' : ''}
+                 onchange="BudgetsPage._toggleFormCat(this)">
+          <span class="w-7 h-7 rounded-full flex items-center justify-center shrink-0" style="background:${TransactionsPage._categoryColor(c.icon)};color:white">
+            <i data-lucide="${TransactionsPage._safeIcon(c.icon || 'tag')}" class="w-4 h-4"></i></span>
+          <span class="text-base text-slate-800">${this._esc(c.name)}</span>
+        </label>`;
+      const modal = document.getElementById('budget-modal');
+      modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-3';
+      modal.innerHTML = `
+        <div class="absolute inset-0 bg-black/40" onclick="BudgetsPage.closeModal()"></div>
+        <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[94vh] overflow-y-auto p-6 space-y-4 animate-fade-in-up">
+          <h3 class="text-center text-2xl font-bold text-slate-800">${b ? 'Edit budget' : 'Create new budget'}</h3>
+          ${row('tag', 'Name', `<input id="bf-name" class="${field}" value="${this._esc(b && b.cats ? b.name : '')}" placeholder="${b && !b.cats ? 'All categories' : 'Name'}" ${b && !b.cats ? 'disabled' : ''}>`)}
+          ${row('image', 'Picture', `
+            <div class="flex items-center gap-3">
+              <span id="bf-icon-preview">${this._iconPreview(this._form.icon)}</span>
+              <select id="bf-icon" class="${field}" onchange="BudgetsPage._form.icon = this.value; document.getElementById('bf-icon-preview').innerHTML = BudgetsPage._iconPreview(this.value); lucide.createIcons()">
+                <option value="">(ใช้ไอคอนหมวดแรก)</option>
+                ${icons.map(i => `<option value="${i}" ${i === this._form.icon ? 'selected' : ''}>${i.replace(/^ic_/, '').replace(/_/g, ' ')}</option>`).join('')}
+              </select>
+            </div>`)}
+          <div>
+            <div class="flex items-center gap-4"><i data-lucide="shapes" class="w-7 h-7 text-slate-800 shrink-0"></i>
+              <span class="text-lg text-slate-800 flex-1">Categories</span>
+              <label class="flex items-center gap-2 text-base cursor-pointer"><input id="bf-all" type="checkbox" class="w-5 h-5 accent-[#2196f3]" ${this._form.all ? 'checked' : ''}
+                 onchange="BudgetsPage._form.all = this.checked; document.getElementById('bf-cats').classList.toggle('opacity-40', this.checked); document.getElementById('bf-name').disabled = this.checked">All categories</label>
+            </div>
+            <p id="bf-cats-summary" class="text-sm text-slate-500 mt-1 ml-11">${this._formCatsText()}</p>
+            <div id="bf-cats" class="mt-2 ml-11 max-h-56 overflow-y-auto border border-slate-200 rounded-xl px-3 py-1 ${this._form.all ? 'opacity-40' : ''}">
+              ${cats.map(r => catItem(r, false) + (r.children || []).map(ch => catItem(ch, true)).join('')).join('')}
+            </div>
+          </div>
+          ${row('landmark', 'Account', `<select id="bf-account" class="${field}"><option value="">All accounts</option>
+            ${accounts.map(a => `<option value="${this._esc(a)}" ${a === b?.account ? 'selected' : ''}>${this._esc(a)}</option>`).join('')}</select>`)}
+          ${row('hand-coins', 'Budget amount', `<div class="relative"><input id="bf-amount" type="number" step="0.01" min="0" value="${b ? b.value : ''}" class="${field} pr-10 font-number">
+            <span class="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500">฿</span></div>`)}
+          ${row('calendar', 'Duration', '<p class="text-lg text-slate-800">Monthly budget</p>')}
+          <div class="grid grid-cols-2 gap-4 pt-2">
+            <button onclick="BudgetsPage.closeModal()" class="py-3 border border-slate-400 rounded-full font-bold tracking-widest text-slate-700">CANCEL</button>
+            <button id="bf-save" onclick="BudgetsPage.saveBudgetForm()" class="py-3 bg-[#2196f3] text-white rounded-full font-bold tracking-widest">SAVE</button>
+          </div>
+        </div>`;
+      lucide.createIcons();
+    },
+
+    _iconPreview(icon) {
+      if (!icon) return '<span class="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400"><i data-lucide="image" class="w-6 h-6"></i></span>';
+      return `<span class="w-12 h-12 rounded-full flex items-center justify-center" style="background:${TransactionsPage._categoryColor(icon)};color:white">
+        <i data-lucide="${TransactionsPage._safeIcon(icon)}" class="w-6 h-6"></i></span>`;
+    },
+
+    _formCatsText() {
+      const list = [...this._form.cats];
+      return list.length ? list.join(', ') : 'ยังไม่ได้เลือกหมวดหมู่';
+    },
+
+    _toggleFormCat(el) {
+      if (el.checked) this._form.cats.add(el.value); else this._form.cats.delete(el.value);
+      document.getElementById('bf-cats-summary').textContent = this._formCatsText();
+    },
+
+    async saveBudgetForm() {
+      const f = this._form;
+      const amount = parseFloat(document.getElementById('bf-amount').value);
+      const name = document.getElementById('bf-name').value.trim();
+      if (!(amount > 0)) return Toast.show('จำนวนเงินต้องมากกว่า 0', 'error');
+      if (!f.all && !f.cats.size) return Toast.show('กรุณาเลือกหมวดหมู่', 'error');
+      const payload = {
+        amount,
+        categories: f.all ? '_all_categories_' : [...f.cats],
+        account: document.getElementById('bf-account').value,
+        icon_name: f.icon || null
+      };
+      if (!f.all) payload.name = name || [...f.cats][0];
+      if (f.id) payload.id = Number(f.id);
+      const btn = document.getElementById('bf-save');
+      btn.disabled = true;
+      const { error } = await DB.saveBudgetFull(payload);
+      btn.disabled = false;
+      if (error) return Toast.show(error.message, 'error');
+      Toast.show(f.id ? 'บันทึกงบแล้ว' : 'สร้างงบแล้ว', 'success');
+      this.closeModal();
+      this._invalidateCache();
+      await this.refresh();
+    },
+
+    // ===== REORDER =====
+
+    openReorder() {
+      this._order = this._rows.map(r => ({ id: r.id, title: r.title, account: r.account }));
+      this._renderReorder();
+    },
+
+    _renderReorder() {
+      const modal = document.getElementById('budget-modal');
+      modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-4';
+      const n = this._order.length;
+      modal.innerHTML = `
+        <div class="absolute inset-0 bg-black/40" onclick="BudgetsPage.closeModal()"></div>
+        <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md p-6">
+          <h3 class="text-center text-2xl font-bold text-slate-800 mb-4">Reorder budgets</h3>
+          <div class="space-y-2">${this._order.map((o, i) => `
+            <div class="flex items-center gap-3 px-3 py-2 rounded-xl bg-slate-50">
+              <span class="flex-1 text-lg text-slate-800">${this._esc(o.title)}${o.account ? ` <span class="text-sm text-slate-500">(${this._esc(o.account)})</span>` : ''}</span>
+              <button onclick="BudgetsPage._moveOrder(${i}, -1)" ${i === 0 ? 'disabled' : ''} class="p-2 rounded-lg hover:bg-slate-200 disabled:opacity-30" aria-label="Move up"><i data-lucide="arrow-up" class="w-5 h-5"></i></button>
+              <button onclick="BudgetsPage._moveOrder(${i}, 1)" ${i === n - 1 ? 'disabled' : ''} class="p-2 rounded-lg hover:bg-slate-200 disabled:opacity-30" aria-label="Move down"><i data-lucide="arrow-down" class="w-5 h-5"></i></button>
+            </div>`).join('')}</div>
+          <div class="grid grid-cols-2 gap-4 mt-6">
+            <button onclick="BudgetsPage.closeModal()" class="py-3 border border-slate-400 rounded-full font-bold tracking-widest text-slate-700">CANCEL</button>
+            <button onclick="BudgetsPage.saveReorder()" class="py-3 bg-[#2196f3] text-white rounded-full font-bold tracking-widest">SAVE</button>
+          </div>
+        </div>`;
+      lucide.createIcons();
+    },
+
+    _moveOrder(i, d) {
+      const j = i + d;
+      [this._order[i], this._order[j]] = [this._order[j], this._order[i]];
+      this._renderReorder();
+    },
+
+    async saveReorder() {
+      const { error } = await DB.reorderBudgets(this._order.map(o => Number(o.id)));
+      if (error) return Toast.show(error.message, 'error');
+      Toast.show('จัดลำดับงบแล้ว', 'success');
+      this.closeModal();
+      this._invalidateCache();
+      await this.refresh();
     },
 
     // ===== TAB: แนะนำงบ =====
@@ -660,143 +967,17 @@ const BudgetsPage = {
 
     // ===== SUMMARY =====
 
-    _renderSummary(totalBudget, totalSpent) {
-      const totalRemaining = totalBudget - totalSpent;
-      const overallPercent = totalBudget > 0 ? Math.round((totalSpent / totalBudget) * 100) : 0;
-
-      return `
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
-          <div class="bg-white rounded-xl shadow-sm p-4 card-hover animate-fade-in-up stagger-1">
-            <div class="flex items-center gap-2 mb-1">
-              <div class="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center">
-                <i data-lucide="target" class="w-4 h-4 text-blue-500"></i>
-              </div>
-              <span class="text-xs font-medium text-slate-500">งบรวมทั้งหมด</span>
-            </div>
-            <p class="text-lg font-bold font-number text-slate-800">${Format.money(totalBudget)}</p>
-          </div>
-
-          <div class="bg-white rounded-xl shadow-sm p-4 card-hover animate-fade-in-up stagger-2">
-            <div class="flex items-center gap-2 mb-1">
-              <div class="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center">
-                <i data-lucide="trending-down" class="w-4 h-4 text-red-500"></i>
-              </div>
-              <span class="text-xs font-medium text-slate-500">ใช้ไปแล้ว</span>
-            </div>
-            <p class="text-lg font-bold font-number text-red-500">${Format.money(totalSpent)}</p>
-          </div>
-
-          <div class="bg-white rounded-xl shadow-sm p-4 card-hover animate-fade-in-up stagger-3">
-            <div class="flex items-center gap-2 mb-1">
-              <div class="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center">
-                <i data-lucide="piggy-bank" class="w-4 h-4 text-emerald-500"></i>
-              </div>
-              <span class="text-xs font-medium text-slate-500">เหลือ (${overallPercent}% ใช้แล้ว)</span>
-            </div>
-            <p class="text-lg font-bold font-number ${totalRemaining < 0 ? 'text-red-500' : 'text-emerald-600'}">
-              ${Format.money(totalRemaining)}
-            </p>
-          </div>
-        </div>
-      `;
-    },
-
-    // ===== BUDGET CARD =====
-
-    _renderBudgetCard(budget, index = 0) {
-      const catName  = budget.categories?.name || 'ไม่ระบุ';
-      const catIcon  = this._safeIcon(budget.categories?.icon || 'help-circle');
-      const catColor = budget.categories?.color || Theme.palette().slate;
-      const limit    = parseFloat(budget.amount);
-      const spent    = budget.spent;
-      const remaining = limit - spent;
-      const pct      = budget.percentage;
-
-      const barColor = this._getBarColor(pct);
-      const barWidth = Math.min(pct, 100);
-
-      const periodLabels = { weekly: 'รายสัปดาห์', monthly: 'รายเดือน', yearly: 'รายปี' };
-
-      return `
-        <div class="bg-white rounded-xl shadow-sm p-5 card-hover group animate-fade-in-up stagger-${Math.min(index + 1, 4)}">
-          <div class="flex items-start justify-between mb-3">
-            <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl flex items-center justify-center"
-                   style="background-color: ${catColor}15">
-                <i data-lucide="${catIcon}" class="w-5 h-5" style="color: ${catColor}"></i>
-              </div>
-              <div>
-                <h3 class="font-semibold text-slate-800">${catName}</h3>
-                <span class="text-xs text-slate-400">${periodLabels[budget.period] || budget.period}</span>
-              </div>
-            </div>
-
-            <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button onclick="BudgetsPage.openModal('${budget.id}')"
-                class="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="แก้ไข">
-                <i data-lucide="pencil" class="w-4 h-4 text-slate-400"></i>
-              </button>
-              <button onclick="BudgetsPage.confirmDelete('${budget.id}', '${catName}')"
-                class="p-1.5 hover:bg-red-50 rounded-lg transition-colors" title="ลบ">
-                <i data-lucide="trash-2" class="w-4 h-4 text-slate-400 hover:text-red-500"></i>
-              </button>
-            </div>
-          </div>
-
-          <div class="mb-2">
-            <div class="h-3 bg-slate-100 rounded-full overflow-hidden">
-              <div class="h-full rounded-full transition-all duration-500 ease-out"
-                   style="width: ${barWidth}%; background-color: ${barColor}">
-              </div>
-            </div>
-          </div>
-
-          <div class="flex items-center justify-between text-sm">
-            <span class="font-number">
-              <span class="font-semibold" style="color: ${barColor}">${Format.money(spent)}</span>
-              <span class="text-slate-400"> / ${Format.money(limit)}</span>
-            </span>
-            <span class="font-medium font-number ${remaining < 0 ? 'text-red-500' : 'text-slate-500'}">
-              ${remaining < 0 ? 'เกิน ' + Format.money(Math.abs(remaining)) : 'เหลือ ' + Format.money(remaining)}
-            </span>
-          </div>
-
-          ${pct >= budget.alert_threshold && pct < 100 ? `
-            <div class="flex items-center gap-2 mt-3 px-3 py-2 bg-amber-50 rounded-lg">
-              <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-500 shrink-0"></i>
-              <span class="text-xs text-amber-700">ใช้ไป ${pct}% แล้ว — ใกล้ถึงงบที่ตั้งไว้</span>
-            </div>
-          ` : ''}
-
-          ${pct >= 100 ? `
-            <div class="flex items-center gap-2 mt-3 px-3 py-2 bg-red-50 rounded-lg">
-              <i data-lucide="alert-circle" class="w-4 h-4 text-red-500 shrink-0"></i>
-              <span class="text-xs text-red-700">เกินงบแล้ว! (${pct}%)</span>
-            </div>
-          ` : ''}
-        </div>
-      `;
-    },
-
-    _getBarColor(pct) {
-      const p = Theme.palette();
-      if (pct < 50) return p.success;
-      if (pct < 80) return p.warning;
-      if (pct < 100) return p.warningStrong;
-      return p.danger;
-    },
-
     // ===== EMPTY STATE =====
 
     _renderEmpty() {
       return `
-        <div class="bg-white rounded-xl shadow-sm p-12 min-h-[50vh] animate-fade-in-up flex flex-col items-center justify-center text-center">
+        <div class="p-12 flex flex-col items-center justify-center text-center">
           <div class="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mb-4">
             <i data-lucide="target" class="w-8 h-8 text-slate-300"></i>
           </div>
           <h3 class="font-semibold text-slate-600 mb-2">ยังไม่ได้ตั้งงบประมาณ</h3>
           <p class="text-sm text-slate-400 mb-4">ตั้งงบประมาณเพื่อควบคุมการใช้จ่าย</p>
-          <button onclick="BudgetsPage.openModal()"
+          <button onclick="BudgetsPage.openBudgetForm()"
             class="inline-flex items-center gap-2 bg-blue-500 hover:bg-blue-600
                    text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">
             <i data-lucide="plus" class="w-4 h-4"></i> ตั้งงบประมาณ

@@ -8,7 +8,6 @@ const InvestmentsPage = {
   sortBy: 'custom',
   sortOrder: 'asc',
   activeFilter: 'all', // 'all', 'mutual_fund', 'stock', 'gold'
-  cardsPerRow: window.innerWidth > 768 ? 3 : 2,
   navData: {},
   navFetchState: { loading: false, results: [], failed: [] },
 
@@ -284,28 +283,13 @@ const InvestmentsPage = {
             </div>
 
             <div class="flex items-center justify-between">
-              <!-- Grid columns slider -->
-              <div class="flex items-center gap-3 px-3 py-1.5 bg-white rounded-lg border border-slate-200 shadow-sm">
-                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">ขนาด:</span>
-                <input type="range" id="inv-grid-cols-slider" 
-                  min="1" max="5" value="${this.cardsPerRow}"
-                  oninput="InvestmentsPage.setGridCols(this.value)"
-                  class="w-24 h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-500">
-                <span id="inv-grid-cols-val" class="text-xs font-bold text-blue-600 min-w-[12px] text-center">${this.cardsPerRow}</span>
-              </div>
-
+              <div></div>
               ${this._renderNavUpdateBtn()}
             </div>
           </div>
   
           <!-- Accounts Groups -->
           <div class="flex flex-col gap-8">
-            <style>
-               .inv-accounts-grid { display: grid; gap: 1.5rem; grid-template-columns: repeat(${this.cardsPerRow}, minmax(0, 1fr)); }
-               @media (max-width: 1024px) { .inv-accounts-grid { grid-template-columns: repeat(${Math.min(this.cardsPerRow, 3)}, minmax(0, 1fr)); } }
-               @media (max-width: 768px) { .inv-accounts-grid { grid-template-columns: repeat(${Math.min(this.cardsPerRow, 2)}, minmax(0, 1fr)); } }
-               @media (max-width: 480px) { .inv-accounts-grid { grid-template-columns: repeat(1, minmax(0, 1fr)); } }
-            </style>
             ${this._renderGroups(filtered)}
           </div>
         </div>
@@ -333,7 +317,7 @@ const InvestmentsPage = {
       html += `
               <div class="mb-6">
                 <h3 class="text-sm font-semibold text-slate-500 mb-3 border-b border-slate-100 pb-1">${typeLabels[t] || t}</h3>
-                <div class="inv-accounts-grid">
+                <div class="flex flex-col gap-3 max-w-3xl">
                   ${subGroups[t].map((a, i) => this._renderAccountCard(a, i)).join('')}
                 </div>
               </div>
@@ -365,42 +349,34 @@ const InvestmentsPage = {
     });
 
     const items = [
-      { id: 'all',         label: 'มูลค่ารวม',       color: 'blue',    icon: 'wallet' },
-      { id: 'mutual_fund', label: 'พอร์ตกองทุนรวม',  color: 'emerald', icon: 'pie-chart' },
-      { id: 'stock',       label: 'พอร์ตหุ้น',        color: 'orange',  icon: 'line-chart' },
-      { id: 'gold',        label: 'พอร์ตทองคำ',       color: 'amber',   icon: 'coins' },
+      { id: 'stock',       label: 'หุ้น',      color: 'orange',  icon: 'line-chart' },
+      { id: 'mutual_fund', label: 'กองทุนรวม', color: 'emerald', icon: 'pie-chart' },
+      { id: 'gold',        label: 'ทองคำ',     color: 'amber',   icon: 'coins' },
+      { id: 'all',         label: 'Total',     color: 'blue',    icon: 'wallet' },
     ];
-
-    return `
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
-          ${items.map(item => {
+    const cell = item => {
       const currentVal = cur[item.id];
       const investedVal = inv[item.id];
       const profit = currentVal - investedVal;
       const profitPct = investedVal > 0 ? (profit / investedVal) * 100 : 0;
       const isActive = this.activeFilter === item.id;
-      const borderClass = isActive ? `border-${item.color}-500 shadow-md ring-2 ring-${item.color}-50` : 'border-slate-100 hover:border-slate-300';
-      const profitColor = profit >= 0 ? 'text-emerald-600' : 'text-red-500';
       const sign = profit >= 0 ? '▲' : '▼';
-
       return `
-              <div onclick="InvestmentsPage.setFilter('${item.id}')"
-                class="relative bg-white rounded-xl p-4 cursor-pointer transition-all border-2 overflow-hidden ${borderClass}">
-                <div class="absolute left-0 top-0 bottom-0 w-1.5 bg-${item.color}-500"></div>
-                <div class="pl-1">
-                  <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">
-                    <i data-lucide="${item.icon}" class="w-3 h-3 text-${item.color}-500"></i>
-                    ${item.label}
-                  </span>
-                  <p class="text-xl font-bold font-number mt-1 text-slate-800">${Format.money(currentVal)}</p>
-                  <div class="mt-1.5 space-y-0.5">
-                    <p class="text-[10px] text-slate-400">ลงทุน: <span class="font-medium text-slate-600">${Format.money(investedVal)}</span></p>
-                    ${investedVal > 0 ? `<p class="text-[10px] font-bold ${profitColor}">${sign} ${Format.money(Math.abs(profit))} (${profitPct.toFixed(2)}%)</p>` : ''}
-                  </div>
-                </div>
-              </div>
-            `;
-    }).join('')}
+        <button onclick="InvestmentsPage.setFilter('${item.id}')" title="${item.label} — ลงทุน ${Format.money(investedVal)}"
+          class="flex-1 min-w-0 text-left rounded-lg px-1.5 sm:px-3 py-2 transition-all border-b-4
+                 ${isActive ? `bg-${item.color}-50 border-${item.color}-500` : 'border-transparent hover:bg-slate-50'}">
+          <span class="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">
+            <i data-lucide="${item.icon}" class="w-3.5 h-3.5 text-${item.color}-500 shrink-0"></i>${item.label}
+          </span>
+          <span class="block text-sm sm:text-2xl font-bold font-number truncate ${item.id === 'all' ? `text-${item.color}-600` : 'text-slate-800'}">${Format.money(currentVal)}</span>
+          ${investedVal > 0 ? `<span class="block text-[10px] font-bold truncate ${profit >= 0 ? 'text-emerald-600' : 'text-red-500'}">${sign} ${Format.money(Math.abs(profit))} (${profitPct.toFixed(2)}%)</span>` : ''}
+        </button>`;
+    };
+    const op = sign => `<span class="text-base sm:text-2xl font-bold text-slate-300 shrink-0">${sign}</span>`;
+
+    return `
+        <div class="bg-white rounded-xl border-2 border-slate-100 p-1.5 sm:p-3 mb-8 flex items-center gap-0.5 sm:gap-3">
+          ${cell(items[0])}${op('+')}${cell(items[1])}${op('+')}${cell(items[2])}${op('=')}${cell(items[3])}
         </div>
       `;
   },
@@ -408,10 +384,9 @@ const InvestmentsPage = {
   // ===== ACCOUNT CARD =====
 
   _renderAccountCard(account, index = 0) {
-    const typeLabels = { investment: 'การลงทุน', mutual_fund: 'กองทุนรวม', stock: 'หุ้น', gold: 'ทองคำ' };
     const inv = account.investments?.[0];
     const fundCfg = window.FUND_ACCOUNTS?.find(f => f.name === account.name);
-    const themeColor = fundCfg?.color ?? this._getAutoBankColor(account.name, account.color, account.type);
+    const themeColor = account.use_account === 2 ? '#9ca3af' : (fundCfg?.color ?? this._getAutoBankColor(account.name, account.color, account.type));
     const hasFundData = account._hasLots || !!inv?.units;
     const editNavKey = fundCfg?.navKey ?? fundCfg?.ticker;
     const currentNav = editNavKey ? this.navData[editNavKey] : null;
@@ -421,84 +396,38 @@ const InvestmentsPage = {
     const profit    = current - invested;
     const profitPct = invested > 0 ? (profit / invested) * 100 : 0;
     const hasChange = invested > 0 && Math.abs(profit) > 0.01;
-    const sign      = profit >= 0 ? '▲' : '▼';
-    const profitClass = profit >= 0 ? 'text-emerald-300' : 'text-red-300';
     const unitLabel = account.type === 'stock' ? 'หุ้น' : 'หน่วย';
-
-    const navEditSection = editNavKey ? `
-      <div class="mt-3 pt-3 border-t border-white/15 relative z-10" onclick="event.stopPropagation()">
-        <div class="space-y-1.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[9px] opacity-60 uppercase tracking-wide flex-shrink-0">NAV</span>
-            <input id="nav-price-${account.id}" type="number" step="0.0001"
-              value="${currentNav?.nav ?? ''}"
-              placeholder="0.0000"
-              class="w-32 px-2 py-0.5 text-xs text-right rounded-md bg-white/15 border border-white/25 text-white placeholder-white/35 focus:outline-none focus:border-white/60 focus:bg-white/20 font-number">
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[9px] opacity-60 uppercase tracking-wide flex-shrink-0">วันที่</span>
-            <input id="nav-date-${account.id}" type="date"
-              value="${currentNav?.date ?? ''}"
-              class="w-36 px-2 py-0.5 text-xs text-right rounded-md bg-white/15 border border-white/25 text-white focus:outline-none focus:border-white/60 focus:bg-white/20">
-          </div>
-          <button onclick="InvestmentsPage.saveNavFromCard(${account.id})"
-            class="w-full py-1 bg-white/20 hover:bg-white/30 active:bg-white/40 rounded-md text-xs font-medium text-white transition-colors">
-            บันทึก
-          </button>
-        </div>
-      </div>` : '';
+    const units = inv?.units != null
+      ? ` · ${inv.units.toLocaleString('th-TH', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ${unitLabel}` : '';
+    const profitHtml = hasChange
+      ? `<span class="font-bold ${profit >= 0 ? 'text-emerald-200' : 'text-red-200'}">${profit >= 0 ? '▲' : '▼'} ${Format.money(Math.abs(profit))} (${profitPct.toFixed(2)}%)</span>`
+      : `<span class="opacity-60">${currentNav?.nav ? 'ไม่มีการเปลี่ยนแปลง' : 'ยังไม่อัปเดตราคา'}</span>`;
+    const clickFn = hasFundData ? `openLotModal(${account.id})` : account._hasBonds ? `openBondModal(${account.id})` : `viewTransactions('${account.id}')`;
+    const btn = (fn, icon, label) => `
+      <button onclick="event.stopPropagation(); InvestmentsPage.${fn}" title="${label}" aria-label="${label}"
+        class="w-10 h-10 rounded-xl bg-white/20 hover:bg-white/35 flex items-center justify-center transition-colors">
+        <i data-lucide="${icon}" class="w-5 h-5 text-white"></i>
+      </button>`;
 
     return `
-      <div class="group" onclick="InvestmentsPage.${hasFundData ? `openLotModal(${account.id})` : account._hasBonds ? `openBondModal(${account.id})` : `viewTransactions('${account.id}')`}">
-        <div class="rounded-2xl p-4 text-white relative overflow-hidden shadow-lg cursor-pointer transition-transform hover:scale-[1.01] duration-300 flex flex-col"
-             style="background: linear-gradient(135deg, ${themeColor}, ${themeColor}CC)">
-
-          <!-- Header -->
-          <div class="relative z-10 flex items-start justify-between">
-            <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
-                <i data-lucide="${this._getTypeIcon(account.type)}" class="w-4 h-4 text-white"></i>
-              </div>
-              <div class="min-w-0">
-                <h3 class="font-bold text-sm truncate max-w-[150px] leading-tight">${account.name}</h3>
-                <p class="text-[9px] opacity-60 uppercase font-medium tracking-wider">${typeLabels[account.type] || account.type}</p>
-              </div>
-            </div>
-            <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button onclick="event.stopPropagation(); InvestmentsPage.viewTransactions('${account.id}')"
-                class="p-1.5 bg-white/10 hover:bg-white/30 rounded-full transition-colors" title="ดู transactions">
-                <i data-lucide="list" class="w-3.5 h-3.5 text-white"></i>
-              </button>
-            </div>
+      <div onclick="InvestmentsPage.${clickFn}"
+        class="rounded-2xl px-5 py-4 text-white shadow-md cursor-pointer transition-transform hover:scale-[1.01]"
+        style="background: linear-gradient(135deg, ${themeColor}, ${themeColor}CC)">
+        <div class="flex items-start justify-between gap-3">
+          <h3 class="text-lg font-medium leading-snug break-words min-w-0 flex items-center gap-2">
+            <i data-lucide="${this._getTypeIcon(account.type)}" class="w-4 h-4 opacity-80 shrink-0"></i>${account.name}
+          </h3>
+          <p class="text-lg font-bold font-number whitespace-nowrap">${Format.money(current)}</p>
+        </div>
+        <div class="flex items-center justify-between gap-3 mt-2">
+          <div class="min-w-0 text-xs leading-relaxed">
+            <p class="opacity-80 truncate">ลงทุน ${Format.money(invested)}${units}</p>
+            <p class="truncate">${profitHtml}${currentNav?.date ? `<span class="opacity-60"> · NAV ${currentNav.date}</span>` : ''}</p>
           </div>
-
-          <!-- Data rows -->
-          <div class="relative z-10 mt-3 space-y-1.5">
-            <div class="flex items-baseline justify-between">
-              <p class="text-[9px] opacity-60 uppercase tracking-wide">เงินลงทุน</p>
-              <p class="text-xs font-semibold font-number opacity-80">${Format.money(invested)}</p>
-            </div>
-            ${inv?.units != null ? `
-            <div class="flex items-baseline justify-between">
-              <p class="text-[9px] opacity-60 uppercase tracking-wide">หน่วยคงเหลือ</p>
-              <p class="text-xs font-semibold font-number opacity-80">${inv.units.toLocaleString('th-TH', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ${unitLabel}</p>
-            </div>` : ''}
-            <div class="flex items-baseline justify-between">
-              <p class="text-[9px] opacity-60 uppercase tracking-wide">มูลค่าปัจจุบัน</p>
-              <p class="text-base font-bold font-number">${Format.money(current)}</p>
-            </div>
-            <div class="flex items-baseline justify-between">
-              <p class="text-[9px] opacity-60 uppercase tracking-wide">กำไร/ขาดทุน</p>
-              ${hasChange
-                ? `<p class="${profitClass} text-xs font-bold">${sign} ${Format.money(Math.abs(profit))} (${profitPct.toFixed(2)}%)</p>`
-                : `<p class="text-[10px] opacity-40">${currentNav?.nav ? 'ไม่มีการเปลี่ยนแปลง' : 'ยังไม่อัปเดตราคา'}</p>`}
-            </div>
+          <div class="flex items-center gap-2 shrink-0">
+            ${editNavKey ? btn(`openManualPriceEdit(${account.id})`, 'pencil-line', 'แก้ไขราคา / NAV') : ''}
+            ${btn(`viewTransactions('${account.id}')`, 'list', 'ดู transactions')}
           </div>
-
-          <!-- Inline NAV edit (FUND_ACCOUNTS only) -->
-          ${navEditSection}
-
-          <div class="absolute -right-10 -bottom-10 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
         </div>
       </div>
     `;
@@ -846,7 +775,6 @@ const InvestmentsPage = {
 
   setSort(val) { if (this.sortBy === val) return this.toggleOrder(); this.sortBy = val; this.refresh(); },
   toggleOrder() { this.sortOrder = this.sortOrder === 'asc' ? 'desc' : 'asc'; this.refresh(); },
-  setGridCols(val) { this.cardsPerRow = parseInt(val); this.refresh(); },
   setFilter(val) { this.activeFilter = val; this.refresh(); },
 
   async viewTransactions(accountId) {

@@ -70,7 +70,12 @@ window.TransactionsPage = {
         perPage: 50,
         selectedYear: new Date().getFullYear(),
         selectedMonth: new Date().getMonth(),
-        showSearch: false,
+        selectedDay: new Date().getDate(),
+        period: 'years',
+        showChecked: true,
+        showUnchecked: true,
+        types: { income: true, expense: true, transfer: false },
+        adv: {},
         sortBy: 'date',
         ascending: false,
         contextLabel: null,
@@ -80,7 +85,7 @@ window.TransactionsPage = {
 
     _isFabOpen: false,
 
-    async handleQuickAdd(type) {
+    async handleQuickAdd(type, accountName = null) {
         this.toggleQuickAddMenu(false);
         const modal = document.getElementById('tx-modal');
         if (!modal) return;
@@ -88,8 +93,9 @@ window.TransactionsPage = {
         await this._ensureLookups();
 
         if (type === 'transfer') {
-            const accountId = this.filters.accountId || (this.accounts?.length > 0 ? this.accounts[0].id : '');
-            const cashAcc = this.accounts.find(a => a.name.toLowerCase().includes('cash'));
+            const visible = this.accounts.filter(a => a.use_account === undefined || a.use_account === 1);
+            const accountId = this.filters.accountId || (visible.length > 0 ? visible[0].id : '');
+            const cashAcc = visible.find(a => a.name.toLowerCase().includes('cash'));
             const toAccountId = cashAcc?.id || '';
             const nameOf = id => this.accounts.find(a => String(a.id) === String(id))?.name || '';
             this._renderFullForm({
@@ -99,8 +105,9 @@ window.TransactionsPage = {
                 amount: '', note: '', date: this._today()
             });
         } else {
-            const account = this._entryAccounts()[0];
-            this._renderFullForm({ type, category_id: '', account_name: account?.name || '', amount: '', note: '', date: this._today() });
+            const preset = window.Prefs?.get(`newtx.account.${type}`, '');
+            const account = accountName || (this._entryAccounts().some(a => a.name === preset) ? preset : '') || this._entryAccounts()[0]?.name || '';
+            this._renderFullForm({ type, category_id: '', account_name: account, amount: '', note: '', date: this._today() });
             this._openCategoryPicker();
         }
     },
@@ -135,8 +142,7 @@ window.TransactionsPage = {
     async render(userId, fromPage = null) {
       this.userId = userId;
       if (fromPage) this.previousPage = fromPage;
-  
-      // โหลดข้อมูลพร้อมกัน
+
       const [accounts, categories, cards, templates] = await Promise.all([
         DB.getAccounts(userId),
         DB.getCategories(userId),
@@ -149,271 +155,129 @@ window.TransactionsPage = {
       );
       this.categories = categories;
       this.templates = templates || [];
-  
+
       await this._loadTransactions();
-  
+
       return `
-        <div class="page-transition min-h-screen bg-slate-50 -m-6 p-0 pb-20">
+        <div class="page-transition min-h-screen bg-white -mx-2 sm:-mx-4 md:-mx-6 lg:-mx-8 -mt-2 sm:-mt-4 md:-mt-6 lg:-mt-8 p-0 pb-24">
           <style>
-            .swipe-container {
-              position: relative;
-              overflow: hidden;
-              touch-action: pan-y;
-            }
-            .swipe-content {
-              position: relative;
-              background: white;
-              z-index: 2;
-              transition: transform 0.2s ease-out;
-              will-change: transform;
-            }
-            .swipe-action {
-              position: absolute;
-              right: 0;
-              top: 0;
-              bottom: 0;
-              width: 80px;
-              background: #f43f5e;
-              color: white;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              z-index: 1;
-              font-weight: bold;
-              font-size: 12px;
-            }
-            .swiped .swipe-content {
-              transform: translateX(-80px);
-            }
+            .swipe-container { position: relative; overflow: hidden; touch-action: pan-y; }
+            .swipe-content { position: relative; background: white; z-index: 2; transition: transform 0.2s ease-out; will-change: transform; }
+            .swipe-action { position: absolute; right: 0; top: 0; bottom: 0; width: 80px; background: #f43f5e; color: white;
+              display: flex; align-items: center; justify-content: center; z-index: 1; font-weight: bold; font-size: 12px; }
+            .swiped .swipe-content { transform: translateX(-80px); }
           </style>
-          <!-- Main Header -->
-          <div class="bg-blue-600 px-4 py-3 flex items-center justify-between shadow-md sticky top-0 z-30">
-            <div class="flex items-center gap-2">
-              ${this.previousPage && this.previousPage !== 'transactions' ? `
-                <button onclick="TransactionsPage.goBack()" class="p-2 text-white hover:bg-white/10 rounded-full transition-colors mr-1">
-                  <i data-lucide="arrow-left" class="w-5 h-5"></i>
-                </button>
-              ` : ''}
-              <h1 class="text-white font-bold text-lg">Transactions</h1>
+          <div class="sticky top-0 z-30 shadow-md">
+            <div class="bg-[#2196f3] px-3 py-3 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                ${this.previousPage && this.previousPage !== 'transactions' ? `
+                  <button onclick="TransactionsPage.goBack()" class="p-2 text-white hover:bg-white/10 rounded-full" aria-label="Back">
+                    <i data-lucide="arrow-left" class="w-6 h-6"></i>
+                  </button>` : ''}
+                <h1 class="text-white text-xl font-medium">Transactions</h1>
+              </div>
+              <div id="tx-header-actions" class="flex items-center gap-1">${this._renderHeaderActions()}</div>
             </div>
-            <div id="tx-header-actions" class="flex items-center gap-2">
-              ${this._renderHeaderActions()}
-            </div>
+            ${this._renderPeriodBar()}
           </div>
+          ${this._renderContextChips()}
+          <div id="tx-list-container">${this._renderList()}</div>
 
-          <!-- Filter / Period Info -->
-          ${(!this.filters.dateFrom && !this.filters.dateTo) ? `
-          <div class="bg-blue-500 py-2 flex items-center justify-between px-6 text-white text-lg font-bold shadow-sm">
-            <button onclick="TransactionsPage.changeMonth(-1)" class="hover:bg-black/10 p-1 rounded transition-all active:scale-90">
-              <i data-lucide="chevron-left" class="w-6 h-6"></i>
-            </button>
-            <button onclick="TransactionsPage.toggleAllYears()"
-                    class="px-4 py-1.5 hover:bg-black/10 rounded-xl transition-all active:scale-95 flex items-center gap-2">
-              <span>${this.filters.selectedYear === 'all' ? 'ทุกปี (ทั้งหมด)' : this._monthLabel()}</span>
-              <i data-lucide="layers" class="w-4 h-4 opacity-70"></i>
-            </button>
-            <button onclick="TransactionsPage.changeMonth(1)" class="hover:bg-black/10 p-1 rounded transition-all active:scale-90">
-              <i data-lucide="chevron-right" class="w-6 h-6"></i>
-            </button>
-          </div>
-          ` : `
-          <div class="bg-blue-500 py-3 px-6 text-white text-sm font-medium flex items-center justify-between">
-             <div class="flex items-center gap-2">
-                <i data-lucide="calendar" class="w-4 h-4"></i>
-                <span>${this.filters.dateFrom} - ${this.filters.dateTo}</span>
-             </div>
-             <button onclick="TransactionsPage.clearDateFilter()" class="text-xs bg-white/20 px-2 py-1 rounded hover:bg-white/30">Reset</button>
-          </div>
-          `}
-
-          <div id="tx-search-container" class="${this.filters.showSearch ? '' : 'hidden'} animate-fade-in">
-            ${this._renderFilters()}
-          </div>
-
-          <div id="tx-summary-header"></div>
-
-          <div id="tx-list-container" class="mt-1">
-            ${this._renderList()}
-          </div>
-
-          <!-- FAB Backdrop -->
-          <div id="fab-backdrop" class="hidden fixed inset-0 bg-slate-900/20 z-30"
-            onclick="TransactionsPage.toggleQuickAddMenu(false)"></div>
-
-          <!-- FAB Container -->
+          <div id="fab-backdrop" class="hidden fixed inset-0 bg-slate-900/20 z-30" onclick="TransactionsPage.toggleQuickAddMenu(false)"></div>
           <div class="fixed bottom-6 right-5 z-40 flex flex-col items-end gap-3">
             <div id="fab-menu" class="hidden flex-col items-end gap-3">
-                <!-- Income -->
-                <button onclick="TransactionsPage.handleQuickAdd('income')"
-                  class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
-                  <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-emerald-500 group-hover:text-white transition-all duration-200">
-                    รายรับ
-                  </span>
-                  <div class="w-14 h-14 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-lg group-hover:bg-emerald-600 transition-all duration-200">
-                    <i data-lucide="plus" class="w-8 h-8"></i>
-                  </div>
+                <button onclick="TransactionsPage.handleQuickAdd('income')" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
+                  <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-emerald-500 group-hover:text-white transition-all duration-200">รายรับ</span>
+                  <div class="w-14 h-14 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-lg group-hover:bg-emerald-600 transition-all duration-200"><i data-lucide="plus" class="w-8 h-8"></i></div>
                 </button>
-
-                <!-- Expense -->
-                <button onclick="TransactionsPage.handleQuickAdd('expense')"
-                  class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
-                  <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-rose-500 group-hover:text-white transition-all duration-200">
-                    รายจ่าย
-                  </span>
-                  <div class="w-14 h-14 rounded-2xl bg-rose-500 text-white flex items-center justify-center shadow-lg group-hover:bg-rose-600 transition-all duration-200">
-                    <i data-lucide="minus" class="w-8 h-8"></i>
-                  </div>
+                <button onclick="TransactionsPage.handleQuickAdd('expense')" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
+                  <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-rose-500 group-hover:text-white transition-all duration-200">รายจ่าย</span>
+                  <div class="w-14 h-14 rounded-2xl bg-rose-500 text-white flex items-center justify-center shadow-lg group-hover:bg-rose-600 transition-all duration-200"><i data-lucide="minus" class="w-8 h-8"></i></div>
                 </button>
             </div>
-
-            <!-- Main Toggle Button -->
             <button id="fab-main-btn" onclick="TransactionsPage.toggleQuickAddMenu()"
-              class="w-14 h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center bg-purple-600 text-white shadow-2xl transition-all duration-300 active:scale-90">
-              <span class="icon-wrapper flex items-center justify-center">
-                <i data-lucide="plus" class="w-8 h-8 md:w-9 md:h-9"></i>
-              </span>
+              class="w-14 h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center bg-[#2196f3] text-white shadow-2xl transition-all duration-300 active:scale-90">
+              <span class="icon-wrapper flex items-center justify-center"><i data-lucide="plus" class="w-8 h-8 md:w-9 md:h-9"></i></span>
             </button>
           </div>
         </div>
       `;
     },
-  
-    _renderFilters() {
-      const chipAccount = this.filters.accountId
-        ? this.accounts.find(a => String(a.id) === String(this.filters.accountId))
-        : null;
-      return `
-        <div class="bg-white border-b border-slate-200 p-3 shadow-sm flex flex-col gap-3">
-          <!-- Search & Clear Row -->
-          <div class="flex items-center gap-3">
-              <div class="relative flex-1">
-                  <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"></i>
-                  <input type="text" id="tx-search" placeholder="ค้นหาบันทึก..."
-                      value="${this.filters.search || ''}"
-                      oninput="TransactionsPage.debounceSearch(this.value)"
-                      class="w-full pl-9 pr-3 py-2 border border-slate-100 rounded-xl text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500/10 transition-all">
-              </div>
-              <button onclick="TransactionsPage.clearFilters()" class="p-2 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-colors" title="Reset Filters">
-                  <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
-              </button>
-          </div>
 
-          <!-- Active Filter Chips -->
-          ${chipAccount ? `
-          <div class="flex items-center gap-2 flex-wrap">
-              <span class="text-[10px] text-slate-400 uppercase font-semibold tracking-wide">กรองตาม:</span>
-              <span class="inline-flex items-center gap-1.5 bg-blue-100 text-blue-700 text-xs font-medium px-2.5 py-1 rounded-full border border-blue-200">
-                  <i data-lucide="landmark" class="w-3 h-3"></i>
-                  ${chipAccount.name}
-                  <button onclick="TransactionsPage.clearContextFilter()" class="ml-0.5 hover:text-blue-900 transition-colors" title="ล้าง filter นี้">
-                      <i data-lucide="x" class="w-3 h-3"></i>
-                  </button>
-              </span>
-          </div>
-          ` : ''}
+    // ===== Period navigation (Years / Months / Days, like Fast Budget) =====
 
-          <!-- Main Filter Grid -->
-          <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
-              <!-- Type Select -->
-              <div class="relative group">
-                  <div class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-focus-within:text-blue-500">
-                      <i data-lucide="filter" class="w-3.5 h-3.5"></i>
-                  </div>
-                  <select id="tx-filter-type" onchange="TransactionsPage.applyFilters()"
-                      class="w-full pl-8 pr-2 py-2 border border-slate-100 rounded-lg text-xs bg-slate-50 focus:outline-none focus:ring-1 focus:ring-blue-500/20 appearance-none cursor-pointer">
-                      <option value="">ทุกประเภท</option>
-                      <option value="income"  ${this.filters.type === 'income' ? 'selected' : ''}>รายรับ</option>
-                      <option value="expense" ${this.filters.type === 'expense' ? 'selected' : ''}>รายจ่าย</option>
-                      <option value="transfer" ${this.filters.type === 'transfer' ? 'selected' : ''}>โอนเงิน</option>
-                  </select>
-              </div>
+    _anchor() {
+        const f = this.filters;
+        return new Date(f.selectedYear, f.selectedMonth, f.selectedDay || 1);
+    },
 
-              <!-- Account Type -->
-              <div class="relative group">
-                  <div class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-focus-within:text-blue-500">
-                      <i data-lucide="layers" class="w-3.5 h-3.5"></i>
-                  </div>
-                  <select id="tx-filter-account-type" onchange="TransactionsPage.applyFilters()"
-                      class="w-full pl-8 pr-2 py-2 border border-slate-100 rounded-lg text-xs bg-slate-50 focus:outline-none appearance-none cursor-pointer">
-                      <option value="">กลุ่มบัญชี</option>
-                      <option value="bank" ${this.filters.accountType === 'bank' ? 'selected' : ''}>เงินสด/ธนาคาร</option>
-                      <option value="investment" ${this.filters.accountType === 'investment' ? 'selected' : ''}>การลงทุน</option>
-                      <option value="credit_card" ${this.filters.accountType === 'credit_card' ? 'selected' : ''}>บัตรเครดิต</option>
-                  </select>
-              </div>
+    _periodRange() {
+        const d = this._anchor();
+        const y = d.getFullYear(), m = d.getMonth();
+        if (this.filters.period === 'days') return [d, d];
+        if (this.filters.period === 'months') return [new Date(y, m, 1), new Date(y, m + 1, 0)];
+        return [new Date(y, 0, 1), new Date(y, 11, 31)];
+    },
 
-              <!-- Individual Account -->
-              <div class="relative group">
-                  <div class="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${this.filters.accountId ? 'text-blue-500' : 'text-slate-400 group-focus-within:text-blue-500'}">
-                      <i data-lucide="landmark" class="w-3.5 h-3.5"></i>
-                  </div>
-                  <select id="tx-filter-account" onchange="TransactionsPage.applyFilters()"
-                      class="w-full pl-8 pr-2 py-2 rounded-lg text-xs focus:outline-none appearance-none cursor-pointer ${this.filters.accountId ? 'bg-blue-50 border border-blue-300 text-blue-700 font-medium' : 'bg-slate-50 border border-slate-100'}">
-                      <option value="">รายบัญชี</option>
-                      ${this.accounts.map(a => `<option value="${a.id}" ${String(this.filters.accountId) === String(a.id) ? 'selected' : ''}>${a.name}</option>`).join('')}
-                  </select>
-              </div>
+    _periodLabel() {
+        const d = this._anchor();
+        if (this.filters.period === 'days') return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+        if (this.filters.period === 'months') return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+        return String(d.getFullYear());
+    },
 
-              <!-- Sorting -->
-              <div class="relative group">
-                  <div class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-focus-within:text-blue-500">
-                      <i data-lucide="arrow-down-up" class="w-3.5 h-3.5"></i>
-                  </div>
-                  <select id="tx-sort-by" onchange="TransactionsPage.applyFilters()"
-                      class="w-full pl-8 pr-2 py-2 border border-slate-100 rounded-lg text-xs bg-slate-50 focus:outline-none appearance-none cursor-pointer">
-                      <option value="date" ${this.filters.sortBy === 'date' ? 'selected' : ''}>เรียง: วันที่</option>
-                      <option value="amount" ${this.filters.sortBy === 'amount' ? 'selected' : ''}>เรียง: จำนวน</option>
-                      <option value="note" ${this.filters.sortBy === 'note' ? 'selected' : ''}>เรียง: บันทึก</option>
-                      <option value="category_name" ${this.filters.sortBy === 'category_name' ? 'selected' : ''}>เรียง: หมวดหมู่</option>
-                      <option value="account_name" ${this.filters.sortBy === 'account_name' ? 'selected' : ''}>เรียง: บัญชี</option>
-                  </select>
-              </div>
+    _hasSearch() {
+        return Object.values(this.filters.adv || {}).some(v => v && v.on);
+    },
 
-              <!-- Date Range -->
-              <div class="col-span-2 flex items-center gap-1.5 bg-slate-50 border border-slate-100 rounded-lg px-2 shadow-inner">
-                  <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
-                  <input type="date" id="tx-filter-from" value="${this.filters.dateFrom || ''}" onchange="TransactionsPage.applyFilters()"
-                         class="bg-transparent text-[10px] py-2 focus:outline-none w-full font-bold text-slate-600">
-                  <span class="text-slate-300">-</span>
-                  <input type="date" id="tx-filter-to" value="${this.filters.dateTo || ''}" onchange="TransactionsPage.applyFilters()"
-                         class="bg-transparent text-[10px] py-2 focus:outline-none w-full font-bold text-slate-600">
-              </div>
-          </div>
+    _renderPeriodBar() {
+        const f = this.filters;
+        if (f.dateFrom || f.dateTo) {
+            return `
+              <div class="bg-[#2196f3] border-t border-white/20 py-3 px-5 text-white text-sm flex items-center justify-between">
+                <span class="flex items-center gap-2"><i data-lucide="calendar" class="w-4 h-4"></i>${f.dateFrom || '...'} - ${f.dateTo || '...'}</span>
+                <button onclick="TransactionsPage.clearDateFilter()" class="text-xs bg-white/20 px-3 py-1 rounded-full hover:bg-white/30">Reset</button>
+              </div>`;
+        }
+        if (this._hasSearch()) {
+            return `
+              <div class="bg-[#2196f3] border-t border-white/20 py-3 px-5 text-white flex items-center justify-between">
+                <span class="flex items-center gap-2 text-base"><i data-lucide="search" class="w-5 h-5"></i>ผลการค้นหา</span>
+                <button onclick="TransactionsPage.clearSearch()" class="text-sm bg-white/20 px-3 py-1 rounded-full hover:bg-white/30">ล้างการค้นหา</button>
+              </div>`;
+        }
+        return `
+          <div class="bg-[#2196f3] pb-2 flex items-center justify-between px-6 text-white">
+            <button onclick="TransactionsPage.changePeriod(-1)" class="p-2 hover:bg-black/10 rounded-full active:scale-90" aria-label="Previous">
+              <i data-lucide="chevron-left" class="w-8 h-8"></i>
+            </button>
+            <span class="text-2xl">${this._periodLabel()}</span>
+            <button onclick="TransactionsPage.changePeriod(1)" class="p-2 hover:bg-black/10 rounded-full active:scale-90" aria-label="Next">
+              <i data-lucide="chevron-right" class="w-8 h-8"></i>
+            </button>
+          </div>`;
+    },
 
-          <!-- Bottom Bar: Status & Batch Actions -->
-          <div class="flex items-center justify-between gap-3 pt-1">
-              <div class="flex items-center gap-3">
-                  <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest bg-slate-50 px-2 py-1 rounded-md border border-slate-100">
-                      FOUND ${this.totalCount}
-                  </span>
-                  <button onclick="TransactionsPage.exportToCSV()" class="flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-50 text-emerald-600 rounded-lg text-[10px] font-bold border border-emerald-100 hover:bg-emerald-100 transition-all">
-                      <i data-lucide="download" class="w-3.5 h-3.5"></i> EXPORT CSV
-                  </button>
-                  <div class="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-                      <button onclick="TransactionsPage.toggleSortOrder(false)" 
-                              class="p-1.5 rounded-md transition-all ${!this.filters.ascending ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}" title="Descending">
-                          <i data-lucide="sort-desc" class="w-3.5 h-3.5"></i>
-                      </button>
-                      <button onclick="TransactionsPage.toggleSortOrder(true)" 
-                              class="p-1.5 rounded-md transition-all ${this.filters.ascending ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}" title="Ascending">
-                          <i data-lucide="sort-asc" class="w-3.5 h-3.5"></i>
-                      </button>
-                  </div>
-              </div>
-
-              <div class="flex items-center gap-2">
-                  <div class="flex items-center gap-1">
-                      <button onclick="TransactionsPage.batchCheck(true)" class="p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 rounded-lg transition-all" title="Check All Items">
-                          <i data-lucide="check-square" class="w-4 h-4"></i>
-                      </button>
-                      <button onclick="TransactionsPage.batchCheck(false)" class="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all" title="Uncheck All Items">
-                          <i data-lucide="square" class="w-4 h-4"></i>
-                      </button>
-                  </div>
-              </div>
-          </div>
-        </div>
-      `;
+    _renderContextChips() {
+        const f = this.filters;
+        const chips = [];
+        if (f.contextLabel || f.accountId) {
+            const acc = !Array.isArray(f.accountId) && this.accounts.find(a => String(a.id) === String(f.accountId));
+            chips.push(`<span class="inline-flex items-center gap-1.5 bg-blue-100 text-blue-700 text-xs font-medium px-2.5 py-1 rounded-full">
+                <i data-lucide="landmark" class="w-3 h-3"></i>${this._esc(f.contextLabel || acc?.name || 'บัญชีที่เลือก')}
+                <button onclick="TransactionsPage.clearContextFilter()" title="ล้าง filter นี้"><i data-lucide="x" class="w-3 h-3"></i></button></span>`);
+        }
+        if (f.search) {
+            chips.push(`<span class="inline-flex items-center gap-1.5 bg-blue-100 text-blue-700 text-xs font-medium px-2.5 py-1 rounded-full">
+                <i data-lucide="search" class="w-3 h-3"></i>${this._esc(f.search)}
+                <button onclick="TransactionsPage.filters.search = null; TransactionsPage.filters.excludeCategories = null; TransactionsPage.refresh()" title="ล้าง filter นี้"><i data-lucide="x" class="w-3 h-3"></i></button></span>`);
+        }
+        if (f.type) {
+            chips.push(`<span class="inline-flex items-center gap-1.5 bg-blue-100 text-blue-700 text-xs font-medium px-2.5 py-1 rounded-full">
+                ${f.type === 'income' ? 'รายรับ' : f.type === 'expense' ? 'รายจ่าย' : 'โอน'}
+                <button onclick="TransactionsPage.filters.type = null; TransactionsPage.refresh()" title="ล้าง filter นี้"><i data-lucide="x" class="w-3 h-3"></i></button></span>`);
+        }
+        return chips.length ? `<div class="flex flex-wrap items-center gap-2 px-4 py-2 bg-slate-50 border-b border-slate-200">${chips.join('')}</div>` : '';
     },
 
     goBack() {
@@ -428,32 +292,10 @@ window.TransactionsPage = {
         this.refresh();
     },
 
-    toggleSortOrder(asc) {
-        this.filters.ascending = asc;
-        this.refresh();
-    },
-
-    clearFilters() {
-        this.filters.type = null;
-        this.filters.accountId = null;
-        this.filters.accountType = null;
-        this.filters.categoryId = null;
-        this.filters.dateFrom = null;
-        this.filters.dateTo = null;
-        this.filters.search = null;
-        this.filters.excludeCategories = null;
-        this.filters.contextLabel = null;
-        this.filters.page = 1;
-        this.filters.sortBy = 'date';
-        this.filters.ascending = false;
-        this.pendingCheckedStates = {};
-        this.refresh();
-    },
-
     clearContextFilter() {
         this.filters.accountId = null;
+        this.filters.accountType = null;
         this.filters.contextLabel = null;
-        this.filters.page = 1;
         this.refresh();
     },
 
@@ -469,240 +311,173 @@ window.TransactionsPage = {
             search: null,
             excludeCategories: null,
             page: 1,
-            showSearch: false,
             contextLabel: null,
+            adv: {},
             ...overrides
         };
         this.pendingCheckedStates = {};
     },
 
-    applyFilters() {
-        this.filters.type = document.getElementById('tx-filter-type')?.value || null;
-        this.filters.accountId = document.getElementById('tx-filter-account')?.value || null;
-        this.filters.accountType = document.getElementById('tx-filter-account-type')?.value || null;
-        this.filters.dateFrom = document.getElementById('tx-filter-from')?.value || null;
-        this.filters.dateTo = document.getElementById('tx-filter-to')?.value || null;
-        this.filters.sortBy = document.getElementById('tx-sort-by')?.value || 'date';
-        // Note: ascending is now handled via toggleSortOrder buttons
-        this.filters.page = 1;
-        this.refresh();
-    },
-
-    debounceSearch(val) {
-        clearTimeout(this._searchTimer);
-        this._searchTimer = setTimeout(() => {
-            this.filters.search = val;
-            this.filters.page = 1;
-            this.refresh();
-        }, 400);
-    },
-
-    toggleSearch() {
-        this.filters.showSearch = !this.filters.showSearch;
-        this.refresh();
-    },
-
-    toggleAllYears() {
-        if (this.filters.selectedYear === 'all') {
-            const now = new Date();
-            this.filters.selectedYear = now.getFullYear();
-            this.filters.selectedMonth = now.getMonth();
-        } else {
-            this.filters.selectedYear = 'all';
-        }
-        this.filters.page = 1;
+    changePeriod(offset) {
+        const d = this._anchor();
+        if (this.filters.period === 'days') d.setDate(d.getDate() + offset);
+        else if (this.filters.period === 'months') d.setMonth(d.getMonth() + offset, 1);
+        else d.setFullYear(d.getFullYear() + offset, d.getMonth(), 1);
+        this.filters.selectedYear = d.getFullYear();
+        this.filters.selectedMonth = d.getMonth();
+        this.filters.selectedDay = d.getDate();
         this.refresh();
     },
 
     changeMonth(offset) {
-        if (this.filters.selectedYear === 'all') {
-            const now = new Date();
-            this.filters.selectedYear = now.getFullYear();
-            this.filters.selectedMonth = now.getMonth();
-        } else {
-            let m = this.filters.selectedMonth + offset;
-            let y = this.filters.selectedYear;
-            if (m < 0) { m = 11; y--; }
-            else if (m > 11) { m = 0; y++; }
-            this.filters.selectedMonth = m;
-            this.filters.selectedYear = y;
-        }
-        this.filters.page = 1;
+        this.changePeriod(offset);
+    },
+
+    goToToday() {
+        const now = new Date();
+        Object.assign(this.filters, { selectedYear: now.getFullYear(), selectedMonth: now.getMonth(), selectedDay: now.getDate(), dateFrom: null, dateTo: null });
         this.refresh();
     },
 
-    _monthLabel() {
-        const d = new Date(this.filters.selectedYear, this.filters.selectedMonth, 1);
-        return d.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
+    // ===== Loading =====
+
+    _matchesSearch(tx) {
+        const a = this.filters.adv || {};
+        if (a.category?.on) {
+            const ids = new Set([String(a.category.id), ...this.categories.filter(c => String(c.parent_id) === String(a.category.id)).map(c => String(c.id))]);
+            if (!ids.has(String(tx.category_id))) return false;
+        }
+        const amt = parseFloat(tx.amount || 0);
+        if (a.value?.on) {
+            if (a.value.min !== '' && a.value.min != null && amt < parseFloat(a.value.min)) return false;
+            if (a.value.max !== '' && a.value.max != null && amt > parseFloat(a.value.max)) return false;
+        }
+        if (a.fromTo?.on && !(tx.from_or_to || '').toLowerCase().includes((a.fromTo.text || '').toLowerCase())) return false;
+        if (a.notes?.on && !(tx.note || '').toLowerCase().includes((a.notes.text || '').toLowerCase())) return false;
+        return true;
+    },
+
+    _passesFilters(tx) {
+        const f = this.filters;
+        if (tx.used === 0) return false;
+        const isTransfer = window.TransactionRules.isTransferLike(tx);
+        if (!f.type) {
+            if (isTransfer && !f.types.transfer) return false;
+            if (!isTransfer && tx.type === 'income' && !f.types.income) return false;
+            if (!isTransfer && tx.type === 'expense' && !f.types.expense) return false;
+        }
+        if (tx.is_checked && !f.showChecked) return false;
+        if (!tx.is_checked && !f.showUnchecked) return false;
+        return this._matchesSearch(tx);
     },
 
     async _loadTransactions() {
-        const isAllYears = this.filters.selectedYear === 'all';
-        let queryDateFrom, queryDateTo;
-        if (this.filters.dateFrom || this.filters.dateTo) {
-            queryDateFrom = this.filters.dateFrom;
-            queryDateTo = this.filters.dateTo;
-        } else if (!isAllYears) {
-            const y = this.filters.selectedYear;
-            const m = this.filters.selectedMonth;
-            const pad = n => String(n).padStart(2, '0');
-            const lastDay = new Date(y, m + 1, 0).getDate();
-            queryDateFrom = `${y}-${pad(m + 1)}-01`;
-            queryDateTo = `${y}-${pad(m + 1)}-${pad(lastDay)}`;
+        const f = this.filters;
+        const adv = f.adv || {};
+        let from = null, to = null;
+        if (f.dateFrom || f.dateTo) {
+            from = f.dateFrom; to = f.dateTo;
+        } else if (this._hasSearch()) {
+            if (adv.period?.on) { from = adv.period.from || null; to = adv.period.to || null; }
+        } else {
+            const [s, e] = this._periodRange();
+            from = DB._msToDate(s.getTime()); to = DB._msToDate(e.getTime());
         }
 
-        // Balance today = sum of current account balances (bank accounts only)
-        const allAccounts = await DB.getAccounts(this.userId);
-        const balanceToday = allAccounts
-            .filter(a => !['credit_card', 'mutual_fund', 'stock', 'investment'].includes(a.type))
-            .reduce((sum, a) => sum + parseFloat(a.balance || 0), 0);
-
-        const { data, count } = await DB.getTransactions(this.userId, {
-            limit: 1000,
+        const { data } = await DB.getTransactions(this.userId, {
+            limit: 50000,
             offset: 0,
-            type: this.filters.type,
-            accountId: this.filters.accountId,
-            excludeCategories: this.filters.excludeCategories,
-            accountType: this.filters.accountType,
-            categoryId: this.filters.categoryId,
-            dateFrom: queryDateFrom,
-            dateTo: queryDateTo,
-            search: this.filters.search,
-            sortBy: this.filters.sortBy,
-            ascending: this.filters.ascending
+            type: f.type,
+            accountId: f.accountId,
+            excludeCategories: f.excludeCategories,
+            accountType: f.accountType,
+            categoryId: f.categoryId,
+            dateFrom: from,
+            dateTo: to,
+            search: f.search,
+            sortBy: f.sortBy,
+            ascending: f.ascending
         });
 
-        // Transactions after queryDateTo for running balance calculation
-        const futureTxsData = queryDateTo ? DB.getRawTransactionsSince(queryDateTo) : [];
-        
-        let currentRunBalance = balanceToday - futureTxsData.reduce((sum, t) => {
-            const amt = parseFloat(t.amount || 0);
-            return sum + (t.type === 'income' ? amt : -amt);
-        }, 0);
+        this.transactions = (data || []).filter(tx => this._passesFilters(tx));
+        this.totalCount = this.transactions.length;
+    },
 
-        this.transactions = (data || []).map(tx => {
-            tx.original_is_checked = tx.is_checked; // เก็บสถานะจริงจาก DB
-            if (this.pendingCheckedStates[tx.id] !== undefined) {
-                tx.is_checked = this.pendingCheckedStates[tx.id];
-            }
-            tx.is_pending = this.pendingCheckedStates[tx.id] !== undefined; // บอกว่ามีการแก้ไขแต่ยังไม่เซฟหรือไม่
+    // ===== List =====
 
-            const isSortedByDefault = this.filters.sortBy === 'date' && !this.filters.ascending;
-            if (isSortedByDefault) {
-                tx.running_balance = currentRunBalance;
-                const amt = parseFloat(tx.amount || 0);
-                currentRunBalance -= (tx.type === 'income' ? amt : -amt);
-            } else {
-                tx.running_balance = null;
-            }
-            return tx;
-        });
-        this.totalCount = count || 0;
+    _signed(tx) {
+        return tx.type === 'income' ? parseFloat(tx.amount || 0) : -parseFloat(tx.amount || 0);
+    },
 
-        setTimeout(() => {
-            const summaryHeader = document.getElementById('tx-summary-header');
-            if (summaryHeader) {
-                summaryHeader.innerHTML = `
-                    <div class="bg-white px-5 py-3 border-b border-slate-200 flex justify-center text-xs text-slate-500 font-bold">
-                        <span>BALANCE TODAY: <span class="text-emerald-600 ml-1">฿${Math.round(balanceToday).toLocaleString()}</span></span>
-                    </div>
-                `;
-            }
-            if (window.lucide) lucide.createIcons();
-        }, 0);
+    _money(v) {
+        return '฿' + (v < 0 ? '-' : '') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    },
+
+    _groupHeader(label, txs) {
+        const total = txs.reduce((s, t) => s + this._signed(t), 0);
+        const color = total > 0 ? 'text-[#2e9e3e]' : total < 0 ? 'text-[#e53935]' : 'text-slate-800';
+        return `
+          <div class="bg-[#eeeeee] px-5 pt-3 pb-2">
+            <p class="text-center text-lg font-bold text-slate-800">${label}</p>
+            <p class="text-right text-lg text-slate-800">Total: <span class="${color}">${this._money(total)}</span></p>
+          </div>`;
     },
 
     _renderList() {
-        if (this.transactions.length === 0) {
-            return `<div class="p-12 text-center text-slate-400 text-sm">ไม่พบรายการที่ตรงตามเงื่อนไข</div>`;
+        const txs = this.transactions;
+        const f = this.filters;
+        if (f.sortBy !== 'date') {
+            return this._groupHeader(`เรียงตามจำนวนเงิน (${txs.length} รายการ)`, txs) + (txs.length
+                ? txs.map(tx => this._renderTransactionRow(tx)).join('')
+                : `<div class="p-12 text-center text-slate-400 text-sm">ไม่พบรายการ</div>`);
         }
 
-        const isSortedByDate = this.filters.sortBy === 'date';
+        const byDay = f.period === 'months' || f.period === 'days';
+        const keyOf = tx => byDay ? tx.date.substring(0, 10) : tx.date.substring(0, 7);
+        const groups = {};
+        txs.forEach(tx => (groups[keyOf(tx)] = groups[keyOf(tx)] || []).push(tx));
 
-        if (!isSortedByDate) {
-            // Flat list for non-date sorting
-            return `
-                <div class="mb-4">
-                    <div class="px-5 py-2 bg-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-widest flex justify-between">
-                       <span>SORTED BY ${this.filters.sortBy.toUpperCase()}</span>
-                       <span>${this.transactions.length} ITEMS</span>
-                    </div>
-                    <div class="bg-white divide-y divide-slate-50">
-                        ${this.transactions.map(tx => this._renderTransactionRow(tx)).join('')}
-                    </div>
-                </div>
-            `;
+        // Like the app, the year view lists every month (up to the current one), even with no entries
+        const plainPeriod = !f.dateFrom && !f.dateTo && !this._hasSearch() && !window.Prefs?.get('tx.hideEmpty', false);
+        if (plainPeriod && !byDay) {
+            const now = new Date();
+            const y = f.selectedYear;
+            const lastMonth = y === now.getFullYear() ? now.getMonth() : (y > now.getFullYear() ? -1 : 11);
+            for (let m = 0; m <= lastMonth; m++) {
+                const k = `${y}-${String(m + 1).padStart(2, '0')}`;
+                groups[k] = groups[k] || [];
+            }
         }
 
-        // Grouped by month for date sorting
-        const groupedByMonth = {};
-        this.transactions.forEach(tx => {
-            const monthKey = tx.date.substring(0, 7);
-            if (!groupedByMonth[monthKey]) groupedByMonth[monthKey] = [];
-            groupedByMonth[monthKey].push(tx);
-        });
-
-        const sortedMonths = Object.entries(groupedByMonth).sort((a,b) => {
-            return this.filters.ascending ? a[0].localeCompare(b[0]) : b[0].localeCompare(a[0]);
-        });
-
-        return sortedMonths.map(([monthKey, txs]) => {
-            const dateObj = new Date(monthKey + '-01');
-            const monthLabel = dateObj.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
-            return `
-                <div class="mb-4">
-                    <div class="px-5 py-2 bg-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-widest flex justify-between">
-                       <span>${monthLabel}</span>
-                       <span>${txs.length} ITEMS</span>
-                    </div>
-                    <div class="bg-white divide-y divide-slate-50">
-                        ${txs.map(tx => this._renderTransactionRow(tx)).join('')}
-                    </div>
-                </div>
-            `;
+        const keys = Object.keys(groups).sort((a, b) => f.ascending ? a.localeCompare(b) : b.localeCompare(a));
+        if (!keys.length) return `<div class="p-12 text-center text-slate-400 text-sm">ไม่พบรายการ</div>`;
+        return keys.map(k => {
+            const [y, m, d] = k.split('-').map(Number);
+            const label = byDay
+                ? new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+                : new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            return this._groupHeader(label, groups[k]) + groups[k].map(tx => this._renderTransactionRow(tx)).join('');
         }).join('');
     },
 
     _renderTransactionRow(tx) {
-        let color = tx.categories?.color || '#cbd5e1';
-        let icon = this._safeIcon(tx.categories?.icon || 'help-circle');
-        const isInc = tx.type === 'income';
-
-        // ตรวจสอบว่าเป็นรายการโอนเงินหรือไม่
-        const isTransfer = !tx.category_id && (tx.note?.includes('โอน') || tx.note?.includes('จ่ายบิล') || tx.note?.includes('รับชำระ'));
-        if (isTransfer) {
-            icon = 'arrow-right-left';
-            color = '#3b82f6'; // blue-500
-        }
-
-        // กำหนดชื่อรายการที่จะแสดง
-        let displayTitle = tx.note || '';
-        
-        // ถ้ามีข้อมูล From/To ให้แสดงนำหน้า หรือถ้าไม่มี Note ให้ใช้ From/To เป็นหลัก
-        if (tx.from_or_to) {
-            displayTitle = tx.note 
-                ? `${tx.from_or_to} • <span class="text-slate-400 font-normal">${tx.note}</span>`
-                : tx.from_or_to;
-        }
-        
-        // ถ้าทุกอย่างว่าง ให้พยายามหาข้อมูลอื่น
-        if (!displayTitle || displayTitle === '-') {
-            if (isTransfer) {
-                displayTitle = 'รายการโอนเงิน';
-            } else {
-                displayTitle = tx.categories?.name || 'ไม่มีระบุ';
-            }
-        }
+        const isTransfer = window.TransactionRules.isTransferLike(tx);
+        const iconName = tx.categories?.icon;
+        const color = isTransfer ? '#2196f3' : this._categoryColor(iconName);
+        const icon = isTransfer ? 'arrow-right-left' : this._safeIcon(iconName || 'tag');
+        const signed = this._signed(tx);
+        const [y, m, d] = tx.date.split('-');
+        const sub = isTransfer && tx.from_or_to
+            ? `${this._esc(tx.accounts?.name)} ${tx.type === 'income' ? '←' : '→'} ${this._esc(tx.from_or_to)}`
+            : this._esc(tx.accounts?.name || '');
+        const extra = [tx.from_or_to && !isTransfer ? tx.from_or_to : '', tx.note].filter(Boolean).map(s => this._esc(s)).join(' · ');
 
         return `
-            <div class="swipe-container border-b border-slate-50" data-tx-id="${tx.id}">
+            <div class="swipe-container border-b border-slate-100" data-tx-id="${tx.id}">
                 <div class="swipe-action" onclick="TransactionsPage.deleteTransaction('${tx.id}')">
-                    <div class="flex flex-col items-center gap-1">
-                        <i data-lucide="trash-2" class="w-5 h-5"></i>
-                        <span>ลบ</span>
-                    </div>
+                    <div class="flex flex-col items-center gap-1"><i data-lucide="trash-2" class="w-5 h-5"></i><span>ลบ</span></div>
                 </div>
-                <div class="swipe-content" 
+                <div class="swipe-content"
                      onclick="TransactionsPage.handleRowClick(event, '${tx.id}')"
                      ontouchstart="TransactionsPage.handleSwipeStart(event)"
                      ontouchmove="TransactionsPage.handleSwipeMove(event)"
@@ -711,96 +486,182 @@ window.TransactionsPage = {
                      onmousemove="TransactionsPage.handleMouseMove(event)"
                      onmouseup="TransactionsPage.handleMouseUp(event)"
                      onmouseleave="TransactionsPage.handleMouseUp(event)">
-                    <div class="flex items-center gap-3 px-5 py-4 hover:bg-slate-50 cursor-pointer transition-colors group">
-                        <!-- Checkbox status -->
-                        <div onclick="event.stopPropagation(); TransactionsPage.toggleCheck('${tx.id}')" 
-                             class="w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all shrink-0 
-                             ${tx.is_checked 
-                                ? (tx.is_pending ? 'bg-amber-500 border-amber-500 text-white' : 'bg-emerald-400 border-emerald-400 text-white') 
-                                : 'border-slate-200 bg-white group-hover:border-slate-300'}">
-                            ${tx.is_checked ? '<i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>' : ''}
-                        </div>
-                        
-                        <div class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 shadow-sm" style="background-color: ${color}15; color: ${color}">
-                            <i data-lucide="${icon}" class="w-5 h-5"></i>
+                    <div class="flex items-center gap-3 pl-3 py-2 hover:bg-slate-50 cursor-pointer">
+                        <div class="w-14 h-14 rounded-full flex items-center justify-center shrink-0 shadow-sm" style="background-color:${color};color:white">
+                            <i data-lucide="${icon}" class="w-7 h-7"></i>
                         </div>
                         <div class="flex-1 min-w-0">
-                            <div class="flex items-center justify-between gap-2 mb-0.5">
-                                <p class="text-sm font-bold text-slate-700 truncate">${displayTitle}</p>
-                                <span class="text-sm font-bold ${isInc ? 'text-emerald-500' : 'text-rose-500'} font-number">
-                                    ${isInc ? '+' : '-'}${Math.round(tx.amount).toLocaleString()}
-                                </span>
-                            </div>
-                            <div class="flex items-center justify-between text-[10px] text-slate-400 font-medium">
-                                <span class="truncate">${tx.accounts?.name || 'Unknown'} • ${isTransfer ? 'โอนเงิน/จ่ายบิล' : (tx.categories?.name || 'Category')}</span>
-                                <span class="shrink-0 ml-2">${new Date(tx.date).toLocaleDateString('th-TH', {day:'2-digit', month:'2-digit'})}</span>
-                            </div>
+                            <p class="text-lg text-slate-800 truncate">${this._esc(tx.categories?.name || '-')}</p>
+                            <p class="text-sm text-slate-600 truncate">${sub}</p>
+                            ${extra ? `<p class="text-xs text-slate-400 truncate">${extra}</p>` : ''}
                         </div>
+                        <div class="text-right shrink-0">
+                            <p class="font-bold text-slate-800">${this._money(signed)}</p>
+                            <p class="text-sm text-slate-500 flex items-center justify-end gap-1">
+                                <button onclick="event.stopPropagation(); TransactionsPage.toggleCheck('${tx.id}')"
+                                        title="${tx.is_checked ? 'Checked' : 'Not checked'}"
+                                        class="${tx.is_checked ? 'text-emerald-500' : 'text-slate-300 hover:text-slate-500'}">
+                                    <i data-lucide="${tx.is_checked ? 'check-circle-2' : 'circle'}" class="w-4 h-4"></i>
+                                </button>
+                                ${m}/${d}/${y}
+                            </p>
+                        </div>
+                        <span class="w-1.5 self-stretch ${isTransfer ? 'bg-[#2196f3]' : tx.type === 'income' ? 'bg-[#43a047]' : 'bg-[#e53935]'}"></span>
                     </div>
                 </div>
-            </div>
-        `;
+            </div>`;
     },
 
-    // ===== BATCH ACTIONS & CHECK LOGIC =====
-
-    toggleCheck(txId) {
-        const tx = this.transactions.find(t => t.id === txId);
+    async toggleCheck(txId) {
+        const tx = this.transactions.find(t => String(t.id) === String(txId));
         if (!tx) return;
-
-        tx.is_checked = !tx.is_checked;
-        this.pendingCheckedStates[txId] = tx.is_checked;
-        tx.is_pending = true;
-
-        this.updateHeaderActions();
+        const checked = !tx.is_checked;
+        const { error } = await DB.bulkUpdateTransactions([{ id: tx.id, is_checked: checked }]);
+        if (error) return Toast.show('บันทึกสถานะ Checked ไม่สำเร็จ: ' + (error.message || error), 'error');
+        tx.is_checked = checked;
         this.refreshListOnly();
-    },
-
-    batchCheck(checked) {
-        this.transactions.forEach(tx => {
-            tx.is_checked = checked;
-            tx.is_pending = true;
-            this.pendingCheckedStates[tx.id] = checked;
-        });
-        this.updateHeaderActions();
-        this.refreshListOnly();
-    },
-
-    async saveBulkChanges() {
-        const ids = Object.keys(this.pendingCheckedStates);
-        if (ids.length === 0) return;
-
-        const updates = ids.map(id => ({
-            id: id,
-            user_id: this.userId,
-            is_checked: this.pendingCheckedStates[id]
-        }));
-
-        Toast.show(`Saving ${updates.length} items...`, 'info');
-        
-        const { error } = await DB.bulkUpdateTransactions(updates);
-        
-        if (error) {
-            Toast.show('Error saving changes', 'error');
-        } else {
-            Toast.show('Successfully saved', 'success');
-            this.pendingCheckedStates = {};
-            this.refresh();
-        }
     },
 
     refreshListOnly() {
         const container = document.getElementById('tx-list-container');
-        if (container) {
-            container.innerHTML = this._renderList();
-            if (window.lucide) lucide.createIcons();
-        }
-        // Also update search container for the Save button
-        const searchContainer = document.getElementById('tx-search-container');
-        if (searchContainer) {
-            searchContainer.innerHTML = this._renderFilters();
-            if (window.lucide) lucide.createIcons();
-        }
+        if (!container) return;
+        container.innerHTML = this._renderList();
+        if (window.lucide) lucide.createIcons();
+    },
+
+    // ===== Dialogs (Filter / Search / menu) =====
+
+    _dialog(id, title, body, onSave) {
+        document.getElementById(id)?.remove();
+        document.body.insertAdjacentHTML('beforeend', `
+          <div id="${id}" class="fixed inset-0 z-[120] flex items-center justify-center p-4">
+            <div class="absolute inset-0 bg-black/40" onclick="document.getElementById('${id}').remove()"></div>
+            <div class="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl p-6 animate-fade-in-up">
+              <h3 class="text-center text-2xl font-bold text-slate-800 mb-5">${title}</h3>
+              ${body}
+              <div class="grid grid-cols-2 gap-4 mt-6">
+                <button onclick="document.getElementById('${id}').remove()" class="py-3 border border-slate-400 rounded-full font-bold tracking-widest text-slate-700">CANCEL</button>
+                <button onclick="${onSave}" class="py-3 bg-[#2196f3] text-white rounded-full font-bold tracking-widest">SAVE</button>
+              </div>
+            </div>
+          </div>`);
+        if (window.lucide) lucide.createIcons();
+    },
+
+    _chip(id, label, on) {
+        return `<button type="button" id="${id}" data-on="${on ? 1 : 0}"
+            onclick="this.dataset.on = this.dataset.on === '1' ? '0' : '1'; this.className = TransactionsPage._chipClass(this.dataset.on === '1')"
+            class="${this._chipClass(on)}">${label}</button>`;
+    },
+
+    _chipClass(on) {
+        return `px-6 py-2.5 rounded-full text-base ${on ? 'bg-[#bbdefb] text-slate-800' : 'bg-slate-200 text-slate-600'}`;
+    },
+
+    openFilter() {
+        const f = this.filters;
+        const sel = 'w-full bg-[#f5f5f5] rounded-xl px-4 py-3 text-lg text-slate-800 focus:outline-none';
+        const opt = (v, label, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`;
+        this._dialog('tx-filter-dialog', 'Filter', `
+          <div class="grid grid-cols-2 items-center gap-4">
+            <label class="text-lg text-slate-800">Period:</label>
+            <select id="flt-period" class="${sel}">${opt('days', 'Days', f.period)}${opt('months', 'Months', f.period)}${opt('years', 'Years', f.period)}</select>
+          </div>
+          <div class="flex justify-center gap-3 my-5">${this._chip('flt-checked', 'Checked', f.showChecked)}${this._chip('flt-unchecked', 'Not checked', f.showUnchecked)}</div>
+          <div class="grid grid-cols-2 items-center gap-4">
+            <label class="text-lg text-slate-800">Order by:</label>
+            <select id="flt-order" class="${sel}">${opt('date', 'Date', f.sortBy)}${opt('amount', 'Value', f.sortBy)}</select>
+            <label class="text-lg text-slate-800">Direction:</label>
+            <select id="flt-dir" class="${sel}">${opt('desc', 'Newest / Largest first', f.ascending ? 'asc' : 'desc')}${opt('asc', 'Oldest / Smallest first', f.ascending ? 'asc' : 'desc')}</select>
+          </div>
+          <p class="text-lg text-slate-800 mt-5 mb-3">Type:</p>
+          <div class="flex flex-wrap justify-center gap-3">
+            ${this._chip('flt-income', 'Income', f.types.income)}${this._chip('flt-expense', 'Expenses', f.types.expense)}
+            ${this._chip('flt-transfer', 'Transfer between accounts', f.types.transfer)}
+          </div>`, 'TransactionsPage.saveFilter()');
+    },
+
+    saveFilter() {
+        const on = id => document.getElementById(id)?.dataset.on === '1';
+        const f = this.filters;
+        f.period = document.getElementById('flt-period').value;
+        f.sortBy = document.getElementById('flt-order').value;
+        f.ascending = document.getElementById('flt-dir').value === 'asc';
+        f.showChecked = on('flt-checked');
+        f.showUnchecked = on('flt-unchecked');
+        f.types = { income: on('flt-income'), expense: on('flt-expense'), transfer: on('flt-transfer') };
+        document.getElementById('tx-filter-dialog')?.remove();
+        this.refresh();
+    },
+
+    openSearch() {
+        const a = this.filters.adv || {};
+        const box = 'w-full bg-[#f5f5f5] rounded-xl px-4 py-3 text-base text-slate-800 text-center focus:outline-none';
+        const outline = 'w-full border border-slate-400 rounded-xl px-4 py-3 text-base text-center focus:outline-none focus:border-[#2196f3]';
+        const check = (id, label, on) => `<label class="flex items-center gap-4 text-xl text-slate-800 mt-4 mb-2">
+            <input type="checkbox" id="${id}" ${on ? 'checked' : ''} class="w-6 h-6 accent-[#2196f3]">${label}</label>`;
+        const tree = DB.buildCategoryTree(this.categories.filter(c => !DB.isTransferCategory(c.name)));
+        const catOpts = ['income', 'expense'].map(type => `<optgroup label="${type === 'income' ? 'Income' : 'Expense'}">${tree.filter(r => r.type === type).map(r =>
+            `<option value="${r.id}" ${String(a.category?.id) === String(r.id) ? 'selected' : ''}>${this._esc(r.name)}</option>` +
+            r.children.map(ch => `<option value="${ch.id}" ${String(a.category?.id) === String(ch.id) ? 'selected' : ''}>&nbsp;&nbsp;└ ${this._esc(ch.name)}</option>`).join('')).join('')}</optgroup>`).join('');
+        const auto = `onfocus="document.getElementById(this.dataset.flag).checked = true" `;
+        this._dialog('tx-search-dialog', 'Search', `
+          ${check('srch-cat-on', 'Category:', a.category?.on)}
+          <select id="srch-cat" data-flag="srch-cat-on" ${auto} class="${box}"><option value="">-</option>${catOpts}</select>
+          ${check('srch-period-on', 'Period:', a.period?.on)}
+          <div class="grid grid-cols-2 gap-3">
+            <label class="text-lg text-slate-800">From:<input type="date" id="srch-from" data-flag="srch-period-on" ${auto} value="${a.period?.from || ''}" class="${box} mt-1"></label>
+            <label class="text-lg text-slate-800">To:<input type="date" id="srch-to" data-flag="srch-period-on" ${auto} value="${a.period?.to || ''}" class="${box} mt-1"></label>
+          </div>
+          ${check('srch-value-on', 'Value:', a.value?.on)}
+          <div class="grid grid-cols-2 gap-3">
+            <input type="number" step="0.01" id="srch-vmin" data-flag="srch-value-on" ${auto} placeholder="From" value="${a.value?.min ?? ''}" class="${outline}">
+            <input type="number" step="0.01" id="srch-vmax" data-flag="srch-value-on" ${auto} placeholder="To" value="${a.value?.max ?? ''}" class="${outline}">
+          </div>
+          <div class="grid grid-cols-2 items-center gap-3 mt-2">
+            ${check('srch-ft-on', 'From/To:', a.fromTo?.on)}
+            <input type="text" id="srch-ft" data-flag="srch-ft-on" ${auto} placeholder="-" value="${this._esc(a.fromTo?.text || '')}" class="${outline}">
+            ${check('srch-notes-on', 'Notes:', a.notes?.on)}
+            <input type="text" id="srch-notes" data-flag="srch-notes-on" ${auto} placeholder="-" value="${this._esc(a.notes?.text || '')}" class="${outline}">
+          </div>`, 'TransactionsPage.saveSearch()');
+    },
+
+    saveSearch() {
+        const val = id => document.getElementById(id)?.value ?? '';
+        const on = id => !!document.getElementById(id)?.checked;
+        this.filters.adv = {
+            category: { on: on('srch-cat-on') && !!val('srch-cat'), id: val('srch-cat') },
+            period: { on: on('srch-period-on') && !!(val('srch-from') || val('srch-to')), from: val('srch-from'), to: val('srch-to') },
+            value: { on: on('srch-value-on') && (val('srch-vmin') !== '' || val('srch-vmax') !== ''), min: val('srch-vmin'), max: val('srch-vmax') },
+            fromTo: { on: on('srch-ft-on') && !!val('srch-ft'), text: val('srch-ft') },
+            notes: { on: on('srch-notes-on') && !!val('srch-notes'), text: val('srch-notes') }
+        };
+        document.getElementById('tx-search-dialog')?.remove();
+        this.refresh();
+    },
+
+    clearSearch() {
+        this.filters.adv = {};
+        this.refresh();
+    },
+
+    toggleMoreMenu() {
+        const existing = document.getElementById('tx-more-menu');
+        if (existing) return existing.remove();
+        document.body.insertAdjacentHTML('beforeend', `
+          <div id="tx-more-menu" class="fixed inset-0 z-[120]" onclick="this.remove()">
+            <div class="absolute top-14 right-3 bg-white rounded-xl shadow-2xl py-2 min-w-[220px]" onclick="event.stopPropagation()">
+              <button onclick="document.getElementById('tx-more-menu').remove(); TransactionsPage.goToToday()" class="w-full text-left px-5 py-3 text-lg text-slate-800 hover:bg-slate-50">Go to today</button>
+              <button onclick="document.getElementById('tx-more-menu').remove(); TransactionsPage.exportToCSV()" class="w-full text-left px-5 py-3 text-lg text-slate-800 hover:bg-slate-50">Export CSV</button>
+              <button onclick="document.getElementById('tx-more-menu').remove(); TransactionsPage.resetAll()" class="w-full text-left px-5 py-3 text-lg text-slate-800 hover:bg-slate-50">Reset filters</button>
+            </div>
+          </div>`);
+    },
+
+    resetAll() {
+        this.resetContextFilters({ period: 'years', sortBy: 'date', ascending: false, showChecked: true, showUnchecked: true,
+            types: { income: true, expense: true, transfer: false } });
+        this.goToToday();
     },
 
     // ===== MODAL LOGIC =====
@@ -933,10 +794,12 @@ window.TransactionsPage = {
         document.getElementById('m-amount')?.focus();
     },
 
-    // Accounts + credit cards, the way Fast Budget lists them for an entry
-    _entryAccounts(cardsOnly = false) {
-        const cards = (this.cards || []).map(c => ({ name: c.bank_name, balance: -(c.outstanding_balance || 0), isCard: true }));
-        const accounts = cardsOnly ? [] : (this.accounts || []).map(a => ({ name: a.name, balance: a.balance, isCard: false }));
+    // Accounts + credit cards, the way Fast Budget lists them for an entry.
+    // Hidden ones (use_account 2) are left out, except names in `keep` (the values of a row being edited).
+    _entryAccounts(cardsOnly = false, keep = []) {
+        const shown = x => x.use_account === undefined || x.use_account === 1 || keep.includes(x.name ?? x.bank_name);
+        const cards = (this.cards || []).filter(shown).map(c => ({ name: c.bank_name, balance: -(c.outstanding_balance || 0), isCard: true }));
+        const accounts = cardsOnly ? [] : (this.accounts || []).filter(shown).map(a => ({ name: a.name, balance: a.balance, isCard: false }));
         return [...accounts, ...cards].sort((a, b) => a.name.localeCompare(b.name, 'th', { numeric: true, sensitivity: 'base' }));
     },
 
@@ -1068,7 +931,7 @@ window.TransactionsPage = {
                     <div class="text-center py-12 text-slate-400">
                         <i data-lucide="star" class="w-12 h-12 mx-auto mb-3 opacity-20"></i>
                         <p class="text-sm font-medium">No templates yet</p>
-                        <button onclick="TransactionsPage.closeModal(); navigate('templates')"
+                        <button onclick="TransactionsPage.closeModal(); PreferencesPage.view = 'templates'; navigate('preferences')"
                                 class="mt-4 text-sm font-bold text-blue-500 hover:underline">+ Create template</button>
                     </div>
                 ` : `
@@ -1135,8 +998,9 @@ window.TransactionsPage = {
         };
         const active = config[tx.type] || config.expense;
 
-        const sortedAccounts = this._entryAccounts();
-        const toAccounts = this._entryAccounts(!!tx.payCard);
+        const keep = [tx.account_name, tx.to_account_name].filter(Boolean);
+        const sortedAccounts = this._entryAccounts(false, keep);
+        const toAccounts = this._entryAccounts(!!tx.payCard, keep);
         const accountOption = (a, selectedName) =>
             `<option value="${this._esc(a.name)}" data-balance="${a.balance}" data-card="${a.isCard ? 1 : 0}" ${a.name === selectedName ? 'selected' : ''}>${this._esc(a.name)}${a.isCard ? ' (บัตร)' : ''}</option>`;
 
@@ -1268,7 +1132,7 @@ window.TransactionsPage = {
                         <div class="flex items-center justify-between pl-14">
                             <span class="text-sm font-medium text-slate-500">Checked</span>
                             <label class="relative inline-flex items-center cursor-pointer">
-                                <input type="checkbox" id="m-checked" class="sr-only peer" ${tx.is_checked ? 'checked' : ''}>
+                                <input type="checkbox" id="m-checked" class="sr-only peer" ${(tx.id ? tx.is_checked : (tx.is_checked ?? window.Prefs?.get('newtx.checked', false))) ? 'checked' : ''}>
                                 <div class="w-11 h-6 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:${active.headerBg.replace('bg-', 'bg')}"></div>
                             </label>
                         </div>
@@ -1551,20 +1415,7 @@ window.TransactionsPage = {
 
             Toast.show('กำลังเตรียมไฟล์ CSV...', 'info');
             
-            // 1. Fetch ALL data matching current filters (ignore pagination)
-            const exportFilters = {
-                ...this.filters,
-                limit: 50000, 
-                page: 1
-            };
-            
-            const session = await Auth.getSession();
-            const { data } = await DB.getTransactions(session.user.id, exportFilters);
-            
-            if (!data || data.length === 0) {
-                Toast.show('ไม่พบข้อมูล', 'warning');
-                return;
-            }
+            const data = this.transactions;
 
             // 2. Format CSV Header & Rows
             const headers = ['Date', 'Type', 'Category', 'Account', 'To_Account', 'From/To', 'Note', 'Amount', 'Checked'];
@@ -1612,12 +1463,18 @@ window.TransactionsPage = {
     },
 
     _renderHeaderActions() {
-        return `
-            <button onclick="TransactionsPage.toggleSearch()"
-                class="p-2 text-white hover:bg-white/10 rounded-full transition-colors">
-                <i data-lucide="search" class="w-5 h-5"></i>
-            </button>
-        `;
+        const btn = (fn, icon, label, active = false) => `
+            <button onclick="${fn}" title="${label}" aria-label="${label}"
+                class="p-2.5 text-white hover:bg-white/10 rounded-full transition-colors relative">
+                <i data-lucide="${icon}" class="w-6 h-6"></i>
+                ${active ? '<span class="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-amber-300 rounded-full"></span>' : ''}
+            </button>`;
+        const f = this.filters;
+        const filtered = f.period !== 'years' || f.sortBy !== 'date' || f.ascending || !f.showChecked || !f.showUnchecked
+            || !f.types.income || !f.types.expense || f.types.transfer;
+        return btn('TransactionsPage.openSearch()', 'search', 'Search', this._hasSearch())
+            + btn('TransactionsPage.openFilter()', 'list-filter', 'Filter', filtered)
+            + btn('TransactionsPage.toggleMoreMenu()', 'more-vertical', 'More options');
     },
 
     updateHeaderActions() {

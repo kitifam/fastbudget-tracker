@@ -1,4 +1,4 @@
-// Settings — account, import/export Fast Budget .bak
+// Settings — like Fast Budget: user, Backup (import/export .bak + automatic backups), accounts & cards
 const SettingsPage = {
   card(icon, title, body) {
     return `
@@ -26,42 +26,173 @@ const SettingsPage = {
       </dl>`;
   },
 
+  view: 'main',
+
+  _row(icon, title, subtitle, fn) {
+    return `
+      <button onclick="${fn}" class="w-full flex items-center gap-5 px-5 py-4 text-left hover:bg-slate-50">
+        <i data-lucide="${icon}" class="w-7 h-7 text-slate-800 shrink-0"></i>
+        <span class="flex-1 min-w-0">
+          <span class="block text-xl text-slate-800">${title}</span>
+          ${subtitle ? `<span class="block text-base text-slate-500">${subtitle}</span>` : ''}
+        </span>
+        <i data-lucide="chevron-right" class="w-7 h-7 text-slate-800 shrink-0"></i>
+      </button>`;
+  },
+
+  _group(title, inner) {
+    return `<div class="bg-white rounded-3xl shadow-sm overflow-hidden">
+      <p class="px-5 pt-5 pb-1 text-xl text-slate-800">${title}</p><div class="divide-y divide-slate-200">${inner}</div></div>`;
+  },
+
+  async go(view) {
+    this.view = view;
+    const content = document.getElementById('page-content');
+    content.innerHTML = await this.render();
+    if (window.lucide) lucide.createIcons();
+    window.scrollTo(0, 0);
+  },
+
   async render() {
+    if (!window.sqliteDB && this.view === 'accounts') this.view = 'main';
+    if (this.view === 'backup') setTimeout(() => this.loadBackups(), 0);
+    const titles = { main: 'Settings', backup: 'Backup', accounts: 'Accounts & credit cards' };
+    const sub = this.view !== 'main';
+    const body = this.view === 'backup' ? this._renderBackup()
+      : this.view === 'accounts' ? this._renderAccounts()
+      : await this._renderMain();
+    return `
+      <div class="page-transition max-w-2xl mx-auto">
+        <div class="bg-[#2196f3] -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 -mt-2 sm:-mt-4 md:-mt-6 lg:mt-0 lg:rounded-t-2xl shadow-md">
+          <div class="flex items-center gap-3 px-4 py-3">
+            ${sub ? `<button onclick="SettingsPage.go('main')" class="p-1 text-white hover:bg-white/20 rounded-full" aria-label="Back"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>` : ''}
+            <h1 class="text-white text-xl font-medium">${titles[this.view]}</h1>
+          </div>
+        </div>
+        <div class="bg-slate-100 -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 lg:rounded-b-2xl min-h-[60vh] p-3 space-y-4">${body}</div>
+      </div>`;
+  },
+
+  async _renderMain() {
     const session = await Auth.getOnlineSession();
     const email = session?.user?.email || '-';
-    const btn = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors';
+    const meta = window.onlineMeta || {};
+    const backupSub = window.sqliteDB
+      ? `ข้อมูลออนไลน์จาก ${this.esc(meta.source_file || '-')} · Import / Export ไฟล์ .bak`
+      : '<span class="text-amber-600">ยังไม่มีข้อมูล กด Import ไฟล์ .bak จาก Fast Budget</span>';
     return `
-      <div class="mb-6"><h1 class="text-2xl font-bold text-slate-800">Settings</h1></div>
-      <div class="grid gap-4 max-w-2xl">
-        ${this.card('user', 'บัญชีผู้ใช้', `
-          <div class="flex items-center justify-between gap-3">
-            <p class="text-sm text-slate-700 break-all">${email}</p>
-            <button onclick="toggleAuth()" class="${btn} text-slate-600 bg-slate-100 hover:bg-slate-200">
-              <i data-lucide="log-out" class="w-4 h-4"></i> ออกจากระบบ
-            </button>
-          </div>`)}
-        ${this.card('database', 'ข้อมูลออนไลน์', this.dataSummary())}
-        ${window.sqliteDB ? this.card('landmark', 'บัญชี', this.manageList('account', DB.getManageAccounts())) : ''}
-        ${window.sqliteDB ? this.card('credit-card', 'บัตรเครดิต', this.manageList('card', DB.getManageCards())) : ''}
-        ${this.categoryCard()}
-        ${this.card('upload', 'Import ไฟล์ .bak จาก Fast Budget', `
-          <p class="text-sm text-slate-500 mb-3">แทนที่ข้อมูลออนไลน์ทั้งหมดด้วยไฟล์ที่เลือก ระบบจะสำรองข้อมูลเดิมไว้ใน Supabase Storage ก่อนอัตโนมัติ</p>
-          <div id="settings-drop" ondragover="SettingsPage.onDragOver(event)" ondragleave="SettingsPage.onDragLeave(event)" ondrop="SettingsPage.onDrop(event)"
-               class="flex flex-col sm:flex-row items-center gap-3 p-4 rounded-xl border-2 border-dashed border-slate-200 transition-colors">
-            <label for="settings-import-input" class="${btn} cursor-pointer text-white bg-blue-500 hover:bg-blue-600">
-              <i data-lucide="folder-open" class="w-4 h-4"></i> เลือกไฟล์ .bak
-            </label>
-            <span class="text-sm text-slate-400">หรือลากไฟล์ .bak มาวางที่นี่</span>
-          </div>
-          <input id="settings-import-input" type="file" accept=".bak,.db,.sqlite,.sqlite3" class="hidden" onchange="SettingsPage.onImport(this)">
-          <div id="settings-import-confirm" class="hidden mt-3"></div>
-          <p id="settings-progress" class="hidden mt-3 text-sm text-blue-600"></p>`)}
-        ${this.card('download', 'Export ไฟล์ .bak สำหรับ Fast Budget', `
-          <p class="text-sm text-slate-500 mb-3">สร้างไฟล์ .bak จากข้อมูลออนไลน์ล่าสุด นำไป Restore ในแอป Fast Budget ได้</p>
-          <button onclick="SettingsPage.exportBak()" class="${btn} text-white bg-emerald-500 hover:bg-emerald-600">
-            <i data-lucide="download" class="w-4 h-4"></i> Export .bak
-          </button>`)}
+      ${this._group('User', `
+        <div class="flex items-center gap-5 px-5 py-4">
+          <i data-lucide="circle-user" class="w-7 h-7 text-slate-800 shrink-0"></i>
+          <span class="flex-1 min-w-0 text-lg text-slate-800 break-all">${this.esc(email)}</span>
+          <button onclick="toggleAuth()" class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200">
+            <i data-lucide="log-out" class="w-4 h-4"></i> ออกจากระบบ</button>
+        </div>`)}
+      ${this._group('General settings',
+        this._row('cloud-upload', 'Backup', backupSub, "SettingsPage.go('backup')") +
+        (window.sqliteDB ? this._row('landmark', 'Accounts & credit cards', 'เพิ่มบัญชี/บัตร และเปิดใช้บัญชีที่ปิด (Archive) แล้ว', "SettingsPage.go('accounts')") : ''))}
+      ${this._group('Other', `
+        <div class="flex items-center gap-5 px-5 py-4">
+          <i data-lucide="info" class="w-7 h-7 text-slate-800 shrink-0"></i>
+          <span class="flex-1 min-w-0">
+            <span class="block text-xl text-slate-800">${this.esc(AppConfig?.name || 'FastBudget Online')} ${this.esc(AppConfig?.version || '')}</span>
+            <span class="block text-base text-slate-500">ใช้ไฟล์ .bak รูปแบบเดียวกับแอป Fast Budget · สกุลเงิน THB</span>
+          </span>
+        </div>`)}`;
+  },
+
+  _renderAccounts() {
+    return `
+      ${this.card('landmark', 'บัญชี', this.manageList('account', DB.getManageAccounts()))}
+      ${this.card('credit-card', 'บัตรเครดิต', this.manageList('card', DB.getManageCards()))}`;
+  },
+
+  _renderBackup() {
+    const btn = 'flex items-center justify-center gap-2 py-4 rounded-full bg-slate-800 hover:bg-slate-900 text-white font-bold tracking-widest text-sm';
+    return `
+      <div class="bg-white rounded-3xl shadow-sm p-5 space-y-5">
+        <div class="grid grid-cols-2 gap-3">
+          <button onclick="SettingsPage.exportBak()" class="${btn} ${window.sqliteDB ? '' : 'opacity-40 pointer-events-none'}">
+            <i data-lucide="download" class="w-4 h-4"></i> EXPORT DATABASE</button>
+          <label for="settings-import-input" class="${btn} cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4"></i> IMPORT DATABASE</label>
+        </div>
+        <input id="settings-import-input" type="file" accept=".bak,.db,.sqlite,.sqlite3" class="hidden" onchange="SettingsPage.onImport(this)">
+        <div id="settings-drop" ondragover="SettingsPage.onDragOver(event)" ondragleave="SettingsPage.onDragLeave(event)" ondrop="SettingsPage.onDrop(event)"
+             class="p-4 rounded-xl border-2 border-dashed border-slate-200 text-center text-sm text-slate-400 transition-colors">
+          หรือลากไฟล์ .bak มาวางที่นี่
+        </div>
+        <div id="settings-import-confirm" class="hidden"></div>
+        <p id="settings-progress" class="hidden text-sm text-blue-600"></p>
+        <div>
+          <p class="font-bold text-lg text-slate-800 mb-1">Export</p>
+          <p class="text-sm text-slate-500">สร้างไฟล์ .bak จากข้อมูลออนไลน์ล่าสุด นำไป Restore ในแอป Fast Budget ได้</p>
+        </div>
+        <div>
+          <p class="font-bold text-lg text-slate-800 mb-1">Import</p>
+          <p class="text-sm text-slate-500">แทนที่ข้อมูลออนไลน์ทั้งหมดด้วยไฟล์ .bak ที่ Backup จากแอป Fast Budget ระบบจะสำรองข้อมูลเดิมไว้ก่อนอัตโนมัติ</p>
+        </div>
+      </div>
+      <div class="bg-white rounded-3xl shadow-sm p-5">
+        <p class="font-bold text-lg text-slate-800 mb-2">ข้อมูลออนไลน์</p>
+        ${this.dataSummary()}
+      </div>
+      <div class="bg-white rounded-3xl shadow-sm p-5">
+        <p class="font-bold text-lg text-slate-800">Automatic backups</p>
+        <p class="text-sm text-slate-500 mb-3">ก่อน Import ทุกครั้ง ระบบจะเก็บข้อมูลออนไลน์เดิมเป็นไฟล์ .bak ไว้ใน Supabase Storage (ใช้ได้จากทุกเครื่อง) ดาวน์โหลดไป Restore ในแอป หรือกู้คืนกลับขึ้นออนไลน์ได้</p>
+        <div id="settings-backups" class="divide-y divide-slate-100"><p class="text-sm text-slate-400 py-2">กำลังโหลดรายการ...</p></div>
       </div>`;
+  },
+
+  async loadBackups() {
+    const box = document.getElementById('settings-backups');
+    if (!box) return;
+    try {
+      const uid = (await Auth.getOnlineSession())?.user?.id;
+      if (!uid || !window.sb) { box.innerHTML = '<p class="text-sm text-slate-400 py-2">ต้องเข้าสู่ระบบก่อน</p>'; return; }
+      const { data, error } = await window.sb.storage.from(FbSync.BUCKET).list(`${uid}/backups`, { limit: 100, sortBy: { column: 'name', order: 'desc' } });
+      if (error) throw error;
+      const files = (data || []).filter(f => f.name.endsWith('.bak'));
+      this._backups = files.map(f => `${uid}/backups/${f.name}`);
+      box.innerHTML = files.length ? files.map((f, i) => `
+        <div class="flex items-center gap-3 py-3">
+          <i data-lucide="file-archive" class="w-6 h-6 text-slate-500 shrink-0"></i>
+          <span class="flex-1 min-w-0">
+            <span class="block text-sm text-slate-800 truncate">${this.esc(f.name)}</span>
+            <span class="block text-xs text-slate-400">${f.created_at ? new Date(f.created_at).toLocaleString('th-TH') : ''} · ${((f.metadata?.size || 0) / 1048576).toFixed(1)} MB</span>
+          </span>
+          <button onclick="SettingsPage.downloadBackup(${i})" class="px-3 py-1.5 rounded-full text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100">Download</button>
+          <button onclick="SettingsPage.restoreBackup(${i})" class="px-3 py-1.5 rounded-full text-xs font-medium text-amber-700 bg-amber-50 hover:bg-amber-100">Restore</button>
+        </div>`).join('') : '<p class="text-sm text-slate-400 py-2">ยังไม่มีไฟล์สำรอง</p>';
+      if (window.lucide) lucide.createIcons();
+    } catch (err) {
+      box.innerHTML = `<p class="text-sm text-red-500 py-2">โหลดรายการไม่สำเร็จ: ${this.esc(err.message)}</p>`;
+    }
+  },
+
+  async _backupBytes(i) {
+    const { data, error } = await window.sb.storage.from(FbSync.BUCKET).download(this._backups[i]);
+    if (error) throw error;
+    return new Uint8Array(await data.arrayBuffer());
+  },
+
+  async downloadBackup(i) {
+    try {
+      FbBackup.download(await this._backupBytes(i), this._backups[i].split('/').pop());
+    } catch (err) {
+      Toast.show('ดาวน์โหลดไม่สำเร็จ: ' + err.message, 'error');
+    }
+  },
+
+  async restoreBackup(i) {
+    const name = this._backups[i].split('/').pop();
+    try {
+      const bytes = await this._backupBytes(i);
+      this.askImport(new File([bytes], name));
+      document.getElementById('settings-import-confirm')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    } catch (err) {
+      Toast.show('โหลดไฟล์สำรองไม่สำเร็จ: ' + err.message, 'error');
+    }
   },
 
   // ===== Accounts & credit cards management =====
@@ -161,7 +292,7 @@ const SettingsPage = {
 
   openCardForm(id = null) {
     const c = id ? DB.getManageCards().find(r => r.id === Number(id)) : null;
-    const accounts = DB.getManageAccounts().filter(a => a.use_account >= 1 || a.name === c?.associated_account);
+    const accounts = DB.getManageAccounts().filter(a => a.use_account === 1 || a.name === c?.associated_account);
     const body = `
       ${this.field('ชื่อบัตร', this.input('f-name', c?.name || ''))}
       ${c ? '<p class="text-xs text-amber-600 -mt-2">เปลี่ยนชื่อแล้ว รายการเก่าทั้งหมดจะเปลี่ยนชื่อบัตรตามด้วย</p>' : ''}
@@ -371,7 +502,7 @@ const SettingsPage = {
     return this.card('tag', 'หมวดหมู่', `
       <div class="flex gap-2 mb-3">
         ${['expense','income'].map(t => `
-          <button onclick="SettingsPage._catTab='${t}'; navigate('settings',false)"
+          <button onclick="SettingsPage._catTab='${t}'; navigate(window.location.hash.substring(1) || 'settings', false)"
             class="px-3 py-1 rounded-lg text-sm font-medium transition-colors ${tab === t
               ? 'bg-blue-500 text-white'
               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">

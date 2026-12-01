@@ -418,7 +418,7 @@ const DB = {
     const actualLimit = Math.min(limit, 50000);
     const dataRows = this._query(
       `SELECT e._id as id, e.i_e, e.value, e.category, e.account, e.date, e.from_or_to, e.notes,
-              e.is_refund, e.exchange_rate, e.checked,
+              e.is_refund, e.exchange_rate, e.checked, e.used,
               c._id as cat_id, c.icon_name as cat_icon, c.ei as cat_ei, c.parent_id as cat_parent_id,
               a._id as acc_id, a.currency as acc_currency, a.use_account as acc_use
        FROM income_or_expense e
@@ -444,6 +444,7 @@ const DB = {
         from_or_to: r.from_or_to || '',
         is_refund: !!r.is_refund,
         is_checked: !!r.checked,
+        used: r.used,
         exchange_rate: r.exchange_rate || 1,
         accounts: {
           id: r.acc_id,
@@ -681,7 +682,6 @@ const DB = {
           THEN SUBSTR(b.category, 1, INSTR(b.category, ',') - 1)
           ELSE b.category END)
       )
-      WHERE b.deleted_at IS NULL
       ORDER BY b.position ASC, b._id ASC
     `);
     const periodMap = { 0: 'monthly', 1: 'yearly', 2: 'weekly' };
@@ -860,7 +860,10 @@ const DB = {
   async createBudget(data) { return this._rpc('fb_save_budget', { p: data }); },
   async updateBudget(id, data) { return this._rpc('fb_save_budget', { p: { ...data, id: Number(id) } }); },
   async deleteBudget(id) { return this._rpc('fb_delete_budget', { p_id: Number(id) }); },
+  async saveBudgetFull(p) { return this._rpc('fb_save_budget', { p }); },
+  async reorderBudgets(ids) { return this._rpc('fb_reorder_budget', { p_ids: ids }); },
 
   async saveRecurrent(rec) { return this._rpc('fb_save_recurrent', { p: rec }); },
-  async deleteRecurrent(id) { return this._rpc('fb_delete_recurrent', { p_id: Number(id) }); }
+  async deleteRecurrent(id) { return this._rpc('fb_delete_recurrent', { p_id: Number(id) }); },
+  async reorderRecurrent(ids) { return this._rpc('fb_reorder_recurrent', { p_ids: ids }); }
 };

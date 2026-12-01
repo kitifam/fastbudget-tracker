@@ -21,9 +21,10 @@ window.TransactionRules = {
         return false;
     },
 
-    // Same as Fast Budget's Summary: only transfers and card payments are left out (unless showTransfers)
+    // Same as Fast Budget's Summary: rows of closed accounts (used = 0) are left out,
+    // and transfers / card payments unless showTransfers
     filterVisible(transactions, showTransfers) {
-        return (transactions || []).filter(tx => showTransfers || !this.isTransferLike(tx));
+        return (transactions || []).filter(tx => tx.used !== 0 && (showTransfers || !this.isTransferLike(tx)));
     },
 
     // Used by reports.js — always excludes transfers and non-financial entries

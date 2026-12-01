@@ -8,7 +8,6 @@ const AccountsPage = {
   sortBy: 'custom',
   sortOrder: 'asc',
   activeFilter: 'all',
-  cardsPerRow: window.innerWidth > 768 ? 3 : 2,
   showHidden: false,
 
   // ===== RENDER หน้าหลัก =====
@@ -24,14 +23,11 @@ const AccountsPage = {
     const visibleAccounts = bankAccounts.filter(a => a.use_account === 1);
     const hiddenAccounts  = bankAccounts.filter(a => a.use_account !== 1);
 
-    // Summary totals use visible accounts only
-    this.accounts = visibleAccounts;
-
-    // Build display list
-    let displayList = visibleAccounts.map(a => ({...a, _hidden: false}));
-    if (this.showHidden) {
-      displayList = [...displayList, ...hiddenAccounts.map(a => ({...a, _hidden: true}))];
-    }
+    // Show either Normal or Hidden accounts; the summary totals follow what is shown
+    const shown = this.showHidden ? hiddenAccounts : visibleAccounts;
+    this.accounts = shown;
+    this._all = bankAccounts;
+    const displayList = shown.map(a => ({...a, _hidden: false}));
 
     const is24M = (name) => /24M$/i.test(name);
 
@@ -86,34 +82,21 @@ const AccountsPage = {
                  <i data-lucide="${this.sortOrder === 'asc' ? 'sort-asc' : 'sort-desc'}" class="w-4 h-4"></i>
                </button>
                ${hiddenCount > 0 ? `
-                 <button onclick="AccountsPage.toggleHidden()"
-                   class="ml-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap border
-                   ${this.showHidden ? 'bg-slate-500 text-white border-slate-500' : 'bg-white text-slate-500 border-slate-300 hover:bg-slate-50'}">
-                   ${this.showHidden ? 'ซ่อน Hidden' : `แสดง Hidden (${hiddenCount})`}
-                 </button>
+                 <label class="ml-2 flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200 shadow-sm cursor-pointer select-none whitespace-nowrap"
+                        title="สลับแสดงบัญชี Normal / Hidden">
+                   <span class="text-xs font-medium ${this.showHidden ? 'text-slate-400' : 'text-blue-600'}">Normal</span>
+                   <input type="checkbox" class="sr-only peer" ${this.showHidden ? 'checked' : ''} onchange="AccountsPage.toggleHidden()">
+                   <span class="relative w-9 h-5 rounded-full bg-slate-300 peer-checked:bg-blue-500 transition-colors
+                                after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:rounded-full after:bg-white after:shadow
+                                after:transition-transform peer-checked:after:translate-x-4"></span>
+                   <span class="text-xs font-medium ${this.showHidden ? 'text-blue-600' : 'text-slate-400'}">Hidden (${hiddenCount})</span>
+                 </label>
                ` : ''}
             </div>
 
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-3 px-3 py-1.5 bg-white rounded-lg border border-slate-200 shadow-sm">
-                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">ขนาด:</span>
-                <input type="range" id="grid-cols-slider"
-                  min="1" max="5" value="${this.cardsPerRow}"
-                  oninput="AccountsPage.setGridCols(this.value)"
-                  class="w-24 h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-500">
-                <span id="grid-cols-val" class="text-xs font-bold text-blue-600 min-w-[12px] text-center">${this.cardsPerRow}</span>
-              </div>
-              <div></div>
-            </div>
           </div>
 
           <div class="flex flex-col gap-8">
-            <style>
-               .accounts-grid { display: grid; gap: 1.5rem; grid-template-columns: repeat(${this.cardsPerRow}, minmax(0, 1fr)); }
-               @media (max-width: 1024px) { .accounts-grid { grid-template-columns: repeat(${Math.min(this.cardsPerRow, 3)}, minmax(0, 1fr)); } }
-               @media (max-width: 768px) { .accounts-grid { grid-template-columns: repeat(${Math.min(this.cardsPerRow, 2)}, minmax(0, 1fr)); } }
-               @media (max-width: 480px) { .accounts-grid { grid-template-columns: repeat(1, minmax(0, 1fr)); } }
-            </style>
             ${this._renderGroups(filtered)}
           </div>
         </div>
@@ -139,7 +122,7 @@ const AccountsPage = {
           <h3 class="text-sm font-semibold text-slate-500 mb-3 border-b border-slate-100 pb-1 flex items-center gap-1.5">
             <i data-lucide="${sg.icon}" class="w-3.5 h-3.5"></i> ${sg.label}
           </h3>
-          <div class="accounts-grid">
+          <div class="flex flex-col gap-3 max-w-3xl">
             ${sg.items.map((a, i) => this._renderAccountCard(a, i)).join('')}
           </div>
         </div>
@@ -167,44 +150,27 @@ const AccountsPage = {
     });
 
     const items = [
-      { id: 'all', label: 'มูลค่ารวม', amount: totals.all, color: 'blue', icon: 'wallet' },
       { id: 'cash', label: 'เงินสด', amount: totals.cash, color: 'emerald', icon: 'banknote' },
-      { id: 'bank', label: 'ฝากประจำ', amount: totals.bank, color: 'orange', icon: 'landmark' }
+      { id: 'bank', label: 'ฝากประจำ', amount: totals.bank, color: 'orange', icon: 'landmark' },
+      { id: 'all', label: 'Total', amount: totals.all, color: 'blue', icon: 'wallet' }
     ];
+    const cell = item => {
+      const isActive = this.activeFilter === item.id;
+      return `
+        <button onclick="AccountsPage.setFilter('${item.id}')" title="กรอง: ${item.label}"
+          class="flex-1 min-w-0 text-left rounded-lg px-2 sm:px-3 py-2 transition-all border-b-4
+                 ${isActive ? `bg-${item.color}-50 border-${item.color}-500` : 'border-transparent hover:bg-slate-50'}">
+          <span class="flex items-center gap-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-widest">
+            <i data-lucide="${item.icon}" class="w-3.5 h-3.5 text-${item.color}-500 shrink-0"></i>${item.label}
+          </span>
+          <span class="block text-base sm:text-2xl font-bold font-number text-slate-800 truncate ${item.id === 'all' ? `text-${item.color}-600` : ''}">${Format.money(item.amount)}</span>
+        </button>`;
+    };
+    const op = sign => `<span class="text-lg sm:text-2xl font-bold text-slate-300 shrink-0">${sign}</span>`;
 
     return `
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-          ${items.map(item => {
-      const isActive = this.activeFilter === item.id;
-      const borderClass = isActive ? `border-${item.color}-500 shadow-md ring-2 ring-${item.color}-50` : 'border-slate-100 hover:border-slate-300';
-      const barClass = `bg-${item.color}-500`;
-      const iconBg = `bg-${item.color}-50`;
-      const iconColor = `text-${item.color}-500`;
-
-      return `
-              <div onclick="AccountsPage.setFilter('${item.id}')"
-                class="relative bg-white rounded-xl p-5 cursor-pointer transition-all border-2 overflow-hidden flex flex-col justify-between h-32 ${borderClass}">
-                
-                <!-- Side Accent Bar -->
-                <div class="absolute left-0 top-0 bottom-0 w-1.5 ${barClass}"></div>
-                
-                <div class="flex items-start justify-between">
-                  <div>
-                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">${item.label}</span>
-                    <p class="text-2xl font-bold font-number mt-1 text-slate-800">${Format.money(item.amount)}</p>
-                  </div>
-                  <div class="w-10 h-10 rounded-xl ${iconBg} flex items-center justify-center">
-                    <i data-lucide="${item.icon}" class="w-5 h-5 ${iconColor}"></i>
-                  </div>
-                </div>
-
-                <div class="flex items-center gap-1.5 text-[10px] text-slate-400 font-medium">
-                  <i data-lucide="check-circle" class="w-3 h-3 text-emerald-400"></i>
-                  ข้อมูลอัปเดตล่าสุด
-                </div>
-              </div>
-            `;
-    }).join('')}
+        <div class="bg-white rounded-xl border-2 border-slate-100 p-2 sm:p-3 mb-8 flex items-center gap-1 sm:gap-3">
+          ${cell(items[0])}${op('+')}${cell(items[1])}${op('=')}${cell(items[2])}
         </div>
       `;
   },
@@ -212,57 +178,220 @@ const AccountsPage = {
   // ===== ACCOUNT CARD =====
 
   _renderAccountCard(account, index = 0) {
-    const typeLabels = { cash: 'เงินสด', bank: 'ธนาคาร', savings: 'ออมทรัพย์', general: 'ทั่วไป' };
-    const displayBalance = parseFloat(account.balance);
-    const themeColor = this._getAutoBankColor(account.name, account.color, account.type);
-    const hiddenClass = account._hidden ? 'opacity-50 saturate-0' : '';
-
+    const balance = parseFloat(account.balance) || 0;
+    const hidden = account.use_account === 2;
+    const themeColor = hidden ? '#9ca3af' : this._getAutoBankColor(account.name, account.color, account.type);
+    const btn = (fn, icon, label) => `
+      <button onclick="event.stopPropagation(); ${fn}" title="${label}" aria-label="${label}"
+        class="w-11 h-11 rounded-xl bg-white/20 hover:bg-white/35 flex items-center justify-center transition-colors">
+        <i data-lucide="${icon}" class="w-5 h-5 text-white"></i>
+      </button>`;
     return `
-        <div class="group cursor-pointer ${hiddenClass}" onclick="AccountsPage.viewTransactions('${account.id}')">
-          <div class="rounded-2xl p-6 text-white relative overflow-hidden shadow-lg transition-transform hover:scale-[1.02] duration-300 min-h-[160px] flex flex-col justify-between"
-               style="background: linear-gradient(135deg, ${themeColor}, ${themeColor}CC)">
-  
-            <!-- Top Row: Icons/Actions -->
-            <div class="relative z-10 flex items-start justify-between">
-              <div class="flex items-center gap-3">
-                 <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
-                    <i data-lucide="${this._getTypeIcon(account.type)}" class="w-5 h-5 text-white"></i>
-                 </div>
-                 <div>
-                    <h3 class="font-bold text-base truncate max-w-[150px] leading-tight">${account.name}</h3>
-                    <p class="text-[10px] opacity-70 uppercase font-medium tracking-wider">${typeLabels[account.type]}</p>
-                 </div>
-              </div>
-              <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button onclick="event.stopPropagation(); SettingsPage.openAccountForm('${account.id}')"
-                  class="p-2 bg-white/10 hover:bg-white/30 rounded-full transition-colors" title="แก้ไขบัญชี">
-                  <i data-lucide="pencil" class="w-4 h-4 text-white"></i>
-                </button>
-                <button onclick="event.stopPropagation(); window.openTransferModal('${account.id}')"
-                  class="p-2 bg-white/10 hover:bg-white/30 rounded-full transition-colors" title="โอนเงิน">
-                  <i data-lucide="arrow-right-left" class="w-4 h-4 text-white"></i>
-                </button>
-              </div>
-            </div>
-
-            <!-- Bottom Row: Balance -->
-            <div class="relative z-10">
-               <div class="flex items-end justify-between">
-                  <div>
-                    <p class="text-[10px] opacity-70 uppercase tracking-widest mb-1">ยอดคงเหลือ</p>
-                    <p class="text-2xl font-bold font-number">${Format.money(displayBalance)}</p>
-                    ${account.notes ? `<p class="text-[10px] opacity-60 mt-1 truncate max-w-[160px]">${account.notes}</p>` : ''}
-                  </div>
-                  <div class="text-right">
-                  </div>
-               </div>
-            </div>
-
-            <!-- Background subtle pattern -->
-            <div class="absolute -right-10 -bottom-10 w-32 h-32 bg-white/10 rounded-full blur-2xl"></div>
+      <div onclick="AccountsPage.openAccountTx('${account.id}')"
+        class="rounded-2xl px-5 py-4 text-white shadow-md cursor-pointer transition-transform hover:scale-[1.01]"
+        style="background: linear-gradient(135deg, ${themeColor}, ${themeColor}CC)">
+        <div class="flex items-start justify-between gap-3">
+          <h3 class="text-xl font-medium leading-snug break-words min-w-0">${SettingsPage.esc(account.name)}</h3>
+          <p class="text-xl font-bold font-number whitespace-nowrap">${this._money(balance)}</p>
+        </div>
+        <div class="flex items-center justify-between gap-3 mt-3">
+          <label onclick="event.stopPropagation()" class="flex items-center gap-3 cursor-pointer select-none">
+            <span class="text-base opacity-80 w-14">${hidden ? 'Hidden' : 'Normal'}</span>
+            <input type="checkbox" class="sr-only peer" ${hidden ? 'checked' : ''} onchange="AccountsPage.toggleHiddenStatus('${account.id}', this.checked)">
+            <span class="relative w-11 h-6 rounded-full bg-white/30 peer-checked:bg-white/70 transition-colors
+                         after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white after:shadow
+                         after:transition-transform peer-checked:after:translate-x-5"></span>
+          </label>
+          <div class="flex items-center gap-2">
+            ${btn(`AccountsPage.transferFrom('${account.id}')`, 'arrow-right-left', 'Transfer between accounts')}
+            ${btn(`AccountsPage.openDetails('${account.id}')`, 'eye', 'Details')}
+            ${btn(`AccountsPage.openOptions('${account.id}')`, 'more-vertical', 'Options')}
           </div>
         </div>
-      `;
+      </div>`;
+  },
+
+  _money(v) {
+    return '฿' + (v < 0 ? '-' : '') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  },
+
+  // ===== CARD ACTIONS (same flow as Fast Budget) =====
+
+  _account(id) {
+    return (this._all || []).find(a => String(a.id) === String(id));
+  },
+
+  _manageRow(id) {
+    return DB.getManageAccounts().find(a => String(a.id) === String(id));
+  },
+
+  openAccountTx(id) {
+    const acc = this._account(id);
+    const now = new Date();
+    TransactionsPage.resetContextFilters({
+      accountId: id, contextLabel: acc?.name || null, period: 'months',
+      selectedYear: now.getFullYear(), selectedMonth: now.getMonth(), selectedDay: now.getDate()
+    });
+    navigate('transactions');
+  },
+
+  transferFrom(id) {
+    TransactionsPage.openTransfer(this._account(id)?.name || '', '');
+  },
+
+  async _saveStatus(id, use) {
+    const row = this._manageRow(id);
+    if (!row) return { error: { message: 'ไม่พบบัญชี' } };
+    return DB.saveAccount({ id: row.id, name: row.name, initial_funds: row.initial_funds, notes: row.notes || '', use_account: use });
+  },
+
+  async toggleHiddenStatus(id, hidden) {
+    const { error } = await this._saveStatus(id, hidden ? 2 : 1);
+    if (error) Toast.show(error.message, 'error');
+    else Toast.show(hidden ? 'ซ่อนบัญชีแล้ว' : 'แสดงบัญชีแล้ว', 'success');
+    await this.refresh();
+  },
+
+  openOptions(id) {
+    const acc = this._account(id);
+    if (!acc) return;
+    const item = (icon, color, label, fn) => `
+      <button onclick="${fn}" class="w-full flex items-center gap-6 px-8 py-4 hover:bg-slate-50 text-left text-lg text-slate-800">
+        <i data-lucide="${icon}" class="w-8 h-8 ${color} shrink-0"></i>${label}</button>`;
+    const modal = document.getElementById('account-modal');
+    modal.className = 'fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4';
+    modal.innerHTML = `
+      <div class="absolute inset-0 bg-black/40" onclick="AccountsPage.closeModal()"></div>
+      <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto py-6 animate-fade-in-up">
+        <h3 class="text-center text-2xl font-bold text-slate-800 mb-3 px-6">${SettingsPage.esc(acc.name)}</h3>
+        ${item('plus', 'text-emerald-500', 'Add income', `AccountsPage.quickAdd('income', '${acc.id}')`)}
+        ${item('minus', 'text-rose-500', 'Add expense', `AccountsPage.quickAdd('expense', '${acc.id}')`)}
+        ${item('pencil', 'text-blue-500', 'Edit account', `SettingsPage.openAccountForm(${acc.id})`)}
+        ${item('archive', 'text-slate-600', 'Archive', `AccountsPage.archive('${acc.id}')`)}
+        ${item('trash-2', 'text-red-600', 'Delete account', `AccountsPage.closeModal(); SettingsPage.deleteItem('account', ${acc.id})`)}
+      </div>`;
+    lucide.createIcons();
+  },
+
+  quickAdd(type, id) {
+    this.closeModal();
+    TransactionsPage.handleQuickAdd(type, this._account(id)?.name || null);
+  },
+
+  async archive(id) {
+    const acc = this._account(id);
+    if (!acc || !confirm(`Archive "${acc.name}"?\n\nบัญชีจะถูกปิด (เปิดใหม่ได้ที่ Settings > บัญชี)`)) return;
+    const { error } = await this._saveStatus(id, 0);
+    if (error) return Toast.show(error.message, 'error');
+    Toast.show('Archive แล้ว', 'success');
+    this.closeModal();
+    await this.refresh();
+  },
+
+  // ===== DETAILS (balance info + history chart) =====
+
+  openDetails(id, mode = 'weeks') {
+    const row = this._manageRow(id);
+    if (!row) return;
+    const info = DB._query('SELECT COALESCE(creation_date, creation_time_ms) AS creation_date FROM account WHERE _id = ?', [row.id])[0] || {};
+    const tx = DB._query('SELECT date, i_e, value FROM income_or_expense WHERE account = ? ORDER BY date ASC', [row.name]);
+    const lastUsed = tx.length ? tx[tx.length - 1].date : null;
+    const balanceAt = ms => tx.reduce((s, t) => t.date <= ms ? s + (t.i_e === 1 ? t.value : -t.value) : s, row.initial_funds || 0);
+    const series = this._balanceSeries(mode, balanceAt);
+    const mdy = ms => { const d = new Date(ms); return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`; };
+    const line = (icon, label, value, cls = 'text-slate-800') => `
+      <div class="flex items-center gap-4 py-1.5"><i data-lucide="${icon}" class="w-7 h-7 text-slate-800 shrink-0"></i>
+        <span class="flex-1 text-lg text-slate-800">${label}</span><span class="text-lg ${cls}">${value}</span></div>`;
+    const tab = m => `<button onclick="AccountsPage.openDetails('${id}', '${m}')"
+        class="px-4 sm:px-5 py-2 rounded-full border border-slate-500 text-sm font-bold tracking-widest uppercase ${m === mode ? 'bg-[#2196f3] text-slate-900' : 'bg-[#bbdefb] text-slate-800'}">${m}</button>`;
+    const changeCls = v => v > 0 ? 'text-[#2e9e3e]' : v < 0 ? 'text-[#e53935]' : 'text-slate-500';
+    const rows = [...series].reverse().map(p => `
+      <div class="flex items-start justify-between px-4 py-3 border-b border-slate-100">
+        <span class="text-lg text-slate-800">${p.label}</span>
+        <span class="text-right"><span class="block text-lg text-slate-800">${this._money(p.balance)}</span>
+          <span class="block text-sm ${changeCls(p.change)}">${this._money(p.change)}</span></span>
+      </div>`).join('');
+    const modal = document.getElementById('account-modal');
+    modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4';
+    modal.innerHTML = `
+      <div class="absolute inset-0 bg-black/40" onclick="AccountsPage.closeModal()"></div>
+      <div class="relative w-full max-w-lg max-h-[95vh] overflow-y-auto rounded-3xl shadow-2xl" style="background: linear-gradient(180deg, #2196f3 0px, #90caf9 260px, #eef2f7 520px)">
+        <div class="flex items-center gap-3 px-4 pt-4">
+          <button onclick="AccountsPage.closeModal()" class="p-1 text-white hover:bg-white/20 rounded-full" aria-label="Back"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
+          <h2 class="flex-1 text-center text-white text-2xl font-bold pr-8">${SettingsPage.esc(row.name)} (THB)</h2>
+        </div>
+        <div class="p-3 space-y-3">
+          <div class="bg-white rounded-3xl px-5 py-4">
+            ${line('wallet', 'Balance:', this._money(row.value), row.value < 0 ? 'text-[#e53935] font-bold' : 'text-[#2e9e3e] font-bold')}
+            ${line('calendar-arrow-down', 'Last used:', lastUsed ? mdy(lastUsed) : '-')}
+            ${line('piggy-bank', 'Initial amount:', this._money(row.initial_funds || 0))}
+            ${line('calendar', 'Creation date:', info.creation_date ? mdy(info.creation_date) : '-')}
+          </div>
+          <div class="bg-white rounded-3xl overflow-hidden">
+            <div class="flex justify-end gap-2 p-4">${tab('months')}${tab('weeks')}${tab('days')}</div>
+            ${this._balanceChart(series)}
+          </div>
+          <div class="bg-white rounded-3xl overflow-hidden">${rows}</div>
+        </div>
+      </div>`;
+    lucide.createIcons();
+  },
+
+  _balanceSeries(mode, balanceAt) {
+    const now = new Date();
+    const md = d => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+    const pts = [];
+    if (mode === 'months') {
+      for (let i = 11; i >= 0; i--) {
+        const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59, 999);
+        pts.push({ label: start.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), short: md(start), start, end });
+      }
+    } else if (mode === 'weeks') {
+      const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+      for (let i = 19; i >= 0; i--) {
+        const start = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() - i * 7);
+        const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6, 23, 59, 59, 999);
+        pts.push({ label: `${md(start)} - ${md(end)}`, short: md(start), start, end });
+      }
+    } else {
+      for (let i = 29; i >= 0; i--) {
+        const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const end = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 23, 59, 59, 999);
+        pts.push({ label: `${md(start)}/${start.getFullYear()}`, short: md(start), start, end });
+      }
+    }
+    return pts.map(p => {
+      const balance = balanceAt(p.end.getTime());
+      return { ...p, balance, change: balance - balanceAt(p.start.getTime() - 1) };
+    });
+  },
+
+  _balanceChart(series) {
+    const W = 600, H = 260, L = 90, B = 30;
+    const vals = series.map(p => p.balance);
+    let min = Math.min(...vals, 0), max = Math.max(...vals, 0);
+    if (max === min) max = min + 1;
+    const x = i => L + (series.length === 1 ? 0 : (i / (series.length - 1)) * (W - L - 10));
+    const y = v => 10 + (1 - (v - min) / (max - min)) * (H - B - 10);
+    const line = series.map((p, i) => `${x(i)},${y(p.balance)}`).join(' ');
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => {
+      const v = min + (max - min) * f;
+      return `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="#334155">${(Math.round(v) || 0).toLocaleString('en-US')}</text>`;
+    }).join('');
+    const step = Math.max(1, Math.ceil(series.length / 6));
+    const xt = series.map((p, i) => i % step ? '' :
+      `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : 'middle'}" font-size="12" fill="#334155">${p.short}</text>`).join('');
+    return `
+      <div class="bg-[#eef6fd] px-2 py-3">
+        <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" role="img" aria-label="Balance history">
+          <polygon points="${x(0)},${y(min)} ${line} ${x(series.length - 1)},${y(min)}" fill="#bbdefb" />
+          <polyline points="${line}" fill="none" stroke="#1e293b" stroke-width="2" />
+          <line x1="${L}" y1="10" x2="${L}" y2="${H - B}" stroke="#1e293b" stroke-width="2" />
+          <line x1="${L}" y1="${y(min)}" x2="${W - 10}" y2="${y(min)}" stroke="#1e293b" stroke-width="2" />
+          ${ticks}${xt}
+        </svg>
+      </div>`;
   },
 
   _getTypeIcon(type) {
@@ -419,7 +548,6 @@ const AccountsPage = {
   setSort(val) { if (this.sortBy === val) return this.toggleOrder(); this.sortBy = val; this.refresh(); },
   toggleOrder() { this.sortOrder = this.sortOrder === 'asc' ? 'desc' : 'asc'; this.refresh(); },
   toggleHidden() { this.showHidden = !this.showHidden; this.refresh(); },
-  setGridCols(val) { this.cardsPerRow = parseInt(val); this.refresh(); },
   setFilter(val) { this.activeFilter = val; this.refresh(); },
 
   async viewTransactions(accountId) {

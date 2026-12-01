@@ -19,7 +19,7 @@ const toLocalDateStr = (d) => {
 
 const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allCategories }) => {
   const [transactions, setTransactions] = useState(initialTransactions);
-  const [viewMode, setViewMode] = useState('weekly'); // 'weekly', 'monthly', 'yearly'
+  const [viewMode, setViewMode] = useState('monthly'); // 'weekly', 'monthly', 'yearly'
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [currentMetric, setCurrentMetric] = useState('Net'); // Default to 'Net'
   const [drillDown, setDrillDown] = useState({ category: null, account: null, date: null, type: null });
@@ -62,13 +62,8 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     }
   }, [selectedDate, viewMode]);
 
-  // ดึงข้อมูลเมื่อ Date Range เปลี่ยน (ข้ามรอบแรกเพราะใช้ initialTransactions)
-  const isFirstMount = React.useRef(true);
+  // ดึงข้อมูลเมื่อ Date Range เปลี่ยน (รวมรอบแรก เพื่อให้ได้ข้อมูลเดือนก่อน/งบประมาณของโหมด Monthly)
   useEffect(() => {
-    if (isFirstMount.current) {
-      isFirstMount.current = false;
-      return;
-    }
     const fetchData = async () => {
       setIsLoading(true);
       try {
@@ -633,6 +628,16 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     );
   };
 
+  const hideSection = key => !!window.Prefs?.get(`overview.hide.${key}`, false);
+
+  const openTransactionsFromCard = () => {
+    if (window.TransactionsPage) {
+      const [y, m, d] = anchorStr.split('-').map(Number);
+      window.TransactionsPage.resetContextFilters({ period: 'years', selectedYear: y, selectedMonth: m - 1, selectedDay: d });
+    }
+    navigate('transactions');
+  };
+
   const handleQuickAdd = useCallback(async (type) => {
     if (window.TransactionsPage) await window.TransactionsPage.handleQuickAdd(type);
   }, []);
@@ -671,7 +676,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   };
 
   return (
-    <div className="relative flex flex-col gap-6 max-w-[1400px] mx-auto p-2 sm:p-4 rounded-3xl min-h-[600px]" style={{ backgroundColor: '#F3E5F5' }}>
+    <div className="relative flex flex-col gap-6 max-w-[1400px] mx-auto p-2 sm:p-4 rounded-3xl min-h-[600px]" style={{ background: 'linear-gradient(180deg, #2196f3 0px, #64b5f6 160px, #e3f2fd 380px, #f8fafc 560px)' }}>
 
       {/* Loading Toast (top-right) */}
       {isLoading && (
@@ -768,8 +773,9 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       </div>
 
       {/* SUMMARY CARDS */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 animate-fade-in-up">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" style={{ display: hideSection('summary') && hideSection('last7') ? 'none' : undefined }}>
+        <div onClick={() => navigate('summary')} title="ดู Summary ทั้งหมด" style={{ display: hideSection('summary') ? 'none' : undefined }}
+             className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 animate-fade-in-up cursor-pointer hover:shadow-md transition-shadow">
           <h4 className="text-center text-lg font-bold text-slate-800 mb-3">Summary</h4>
           <div className="flex gap-3">
             <MonthSummary month={recentSummary.months[0]} />
@@ -777,7 +783,8 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
             <MonthSummary month={recentSummary.months[1]} />
           </div>
         </div>
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 animate-fade-in-up">
+        <div onClick={openTransactionsFromCard} title="ดูรายการทั้งหมด" style={{ display: hideSection('last7') ? 'none' : undefined }}
+             className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 animate-fade-in-up cursor-pointer hover:shadow-md transition-shadow">
           <h4 className="text-center text-lg font-bold text-slate-800 mb-1">Expenses - Last 7 days</h4>
           <div className="h-44">
             <ResponsiveContainer width="100%" height="100%">
@@ -793,7 +800,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       </div>
 
       {/* CHARTS ROW 1: Efficiency & Trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" style={{ display: hideSection('charts1') ? 'none' : undefined }}>
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col h-[400px]">
           <div className="flex items-center gap-3 mb-6">
             <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl shadow-inner"><i data-lucide="scale" className="w-5 h-5"></i></div>
@@ -897,7 +904,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       </div>
 
       {/* CHARTS ROW 2: Allocation, Rankings, Weights */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6" style={{ display: hideSection('charts2') ? 'none' : undefined }}>
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-purple-50 flex flex-col h-[420px]">
           <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest mb-6 opacity-80">{currentMetric} Allocation</h4>
           <div className="flex-1 w-full h-full min-h-[320px]">
@@ -975,7 +982,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       </div>
 
       {/* RELATED TRANSACTIONS TABLE */}
-      <div className="bg-white p-6 rounded-3xl shadow-sm border border-purple-100 animate-fade-in">
+      <div className="bg-white p-6 rounded-3xl shadow-sm border border-purple-100 animate-fade-in" style={{ display: hideSection('table') ? 'none' : undefined }}>
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl">
