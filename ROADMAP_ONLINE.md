@@ -5,8 +5,8 @@
 วิธีทำต่อ: เปิด Claude Code ในโฟลเดอร์นี้ แล้วพิมพ์ "อ่าน ROADMAP_ONLINE.md แล้วทำงานที่เหลือต่อ"
 
 ## สถานะปัจจุบัน (2026-12-01)
-- commit ล่าสุดที่ push แล้ว: `d3d8f31` (app-style pages) deploy บน Vercel แล้ว
-- เปิดแอปครั้งแรก (แท็บใหม่ / PWA) จะเริ่มที่ Overview เสมอ; refresh ในแท็บเดิมอยู่หน้าเดิม (ยังไม่ commit)
+- commit ล่าสุดที่ push แล้ว: `f29edc9` deploy บน Vercel แล้ว
+- เปิดแอปครั้งแรก (แท็บใหม่ / PWA) จะเริ่มที่ Overview เสมอ; refresh ในแท็บเดิมอยู่หน้าเดิม
 - ข้อมูลออนไลน์ของ `kitifam.yt@gmail.com` = `2026-11-27_DB.bak` (39,147 รายการ) ตรงกับแอปบน Android emulator
 - ใช้ Android emulator (`emulator-5554`, adb ที่ `%LOCALAPPDATA%\Android\Sdk\platform-tools`) เทียบหน้าจอ/ตัวเลขกับแอปจริงได้
 - Supabase migrations ที่ apply แล้ว: p1, p2, p3, p5a, p5b, p5c, p5d (budget), p5e (template)
