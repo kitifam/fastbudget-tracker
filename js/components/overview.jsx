@@ -349,23 +349,44 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     setSortConfig({ key, direction });
   };
 
-  // Summaries (KPIs)
-  const summary = useMemo(() => {
-    const income = filteredData.filter(t => t.type === 'income').reduce((s, t) => s + Math.abs(parseFloat(t.amount)), 0);
-    const expense = filteredData.filter(t => t.type === 'expense').reduce((s, t) => s + Math.abs(parseFloat(t.amount)), 0);
-    const investmentProfit = allAccounts
-      .filter(a => a && ['investment', 'mutual_fund', 'stock', 'gold'].includes(a.type))
-      .reduce((s, a) => {
-        const inv = (a.investments && a.investments[0]) ? a.investments[0] : null;
-        return s + (inv ? (Number(inv.current_value) - Number(inv.invested_amount)) : 0);
-      }, 0);
-    const creditDebt = allAccounts
-      .filter(a => a && a.type === 'credit_card')
-      .reduce((s, a) => s + Math.abs(Number(a.balance || 0)), 0);
-    const net = income - expense;
-    const savingsRate = income > 0 ? (net / income) * 100 : 0;
-    return { income, expense, net, savingsRate, investmentProfit, creditDebt };
-  }, [filteredData, allAccounts]);
+  // Summary (2 months) + Expenses last 7 days, anchored at the end of the selected period (capped at today)
+  const anchorStr = useMemo(() => {
+    const today = new Date();
+    return toLocalDateStr(dateRange.end > today ? today : dateRange.end);
+  }, [dateRange]);
+
+  const [recentRows, setRecentRows] = useState([]);
+  useEffect(() => {
+    const [y, m] = anchorStr.split('-').map(Number);
+    const from = toLocalDateStr(new Date(y, m - 2, 1));
+    let cancelled = false;
+    DB.getTransactions(userId, { dateFrom: from, dateTo: anchorStr, sortBy: 'date', limit: 100000 })
+      .then(res => { if (!cancelled) setRecentRows(res.data || []); });
+    return () => { cancelled = true; };
+  }, [anchorStr, userId]);
+
+  const recentSummary = useMemo(() => {
+    const rows = OVERVIEW_TX_RULES.filterVisible(recentRows, showTransfers);
+    const [y, m, d] = anchorStr.split('-').map(Number);
+    const monthKeys = [new Date(y, m - 1, 1), new Date(y, m - 2, 1)].map(dt => toLocalDateStr(dt).slice(0, 7));
+    const months = monthKeys.map(key => {
+      const inMonth = rows.filter(t => String(t.date).slice(0, 7) === key);
+      const income = inMonth.filter(t => t.type === 'income').reduce((s, t) => s + Math.abs(parseFloat(t.amount)), 0);
+      const expense = inMonth.filter(t => t.type === 'expense').reduce((s, t) => s + Math.abs(parseFloat(t.amount)), 0);
+      const [ky, km] = key.split('-').map(Number);
+      const title = new Date(ky, km - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
+      return { key, title, income, expense, total: income - expense };
+    });
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const key = toLocalDateStr(new Date(y, m - 1, d - i));
+      const value = rows
+        .filter(t => t.type === 'expense' && String(t.date).slice(0, 10) === key)
+        .reduce((s, t) => s + Math.abs(parseFloat(t.amount)), 0);
+      days.push({ key, label: `${key.slice(5, 7)}/${key.slice(8, 10)}`, value });
+    }
+    return { months, days };
+  }, [recentRows, showTransfers, anchorStr]);
 
   // Efficiency & Volume Data
   const efficiencyData = useMemo(() => {
@@ -602,12 +623,6 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     });
   };
 
-  const handleCardClick = (mode) => {
-    if (window.OverviewPage && window.OverviewPage.viewTxSpecial) {
-      window.OverviewPage.viewTxSpecial(mode, dateRange);
-    }
-  };
-
   const renderSavingsLabel = (props) => {
     const { x, y, value } = props;
     if (value === undefined || value === 0) return null;
@@ -619,50 +634,41 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   };
 
   const handleQuickAdd = useCallback(async (type) => {
-    if (window.TransactionsPage) {
-      // 1. เติมข้อมูลที่จำเป็นให้ TransactionsPage (เผื่อกรณีเข้าหน้า Overview เป็นหน้าแรก)
-      if (!window.TransactionsPage.accounts || window.TransactionsPage.accounts.length === 0) {
-        window.TransactionsPage.accounts = allAccounts;
-      }
-      if (!window.TransactionsPage.categories || window.TransactionsPage.categories.length === 0) {
-        window.TransactionsPage.categories = allCategories || [];
-      }
+    if (window.TransactionsPage) await window.TransactionsPage.handleQuickAdd(type);
+  }, []);
 
-      // 2. เรียกเปิด Modal เพื่อจัดการ Session/UserId
-      await window.TransactionsPage.openModal();
+  const money2 = (val) => Number(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-      const modal = document.getElementById('tx-modal');
-      if (modal) {
-        modal.classList.remove('hidden');
-
-        // 3. เรียกใช้ Full Form (Amount/Category/Account) ทันทีสำหรับทุกประเภท
-        // วิธีนี้จะทำให้ รายรับ และ รายจ่าย เข้าสู่หน้า "Transaction Form" ได้โดยตรงและรวดเร็ว
-        window.TransactionsPage._renderFullForm({
-          type: type,
-          category_id: '',
-          account_id: (allAccounts && allAccounts.length > 0) ? allAccounts[0].id : '',
-          amount: '',
-          note: '',
-          date: toLocalDateStr(new Date())
-        });
-
-        // 4. บังคับสร้างไอคอนใหม่
-        setTimeout(() => { if (window.lucide) window.lucide.createIcons(); }, 10);
-      }
-    }
-  }, [allAccounts, allCategories]);
-
-  const SummaryCard = ({ title, value, colorClass, icon, onClick, mode }) => (
-    <div onClick={onClick} className="bg-white border border-slate-100 rounded-2xl p-4 cursor-pointer hover:shadow-md transition-all animate-fade-in-up flex flex-col gap-1">
-      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{title}</span>
-      <div className="flex items-center justify-between">
-        <p className={`text-xl font-black ${colorClass}`}>{value}</p>
-        <div className={`w-8 h-8 rounded-lg ${colorClass.replace('text-', 'bg-').replace('800', '500').replace('700', '500')} flex items-center justify-center text-white shadow-sm`}>
-          <i data-lucide={icon} className="w-4 h-4"></i>
+  const MonthSummary = ({ month }) => {
+    const empty = month.income === 0 && month.expense === 0;
+    const pie = empty
+      ? [{ name: 'empty', value: 1, color: '#e2e8f0' }]
+      : [{ name: 'Income', value: month.income, color: '#4caf50' }, { name: 'Expenses', value: month.expense, color: '#f44336' }];
+    return (
+      <div className="flex-1 min-w-0">
+        <h5 className="font-bold text-slate-800 text-sm md:text-base mb-2">{month.title}</h5>
+        <div className="flex items-center gap-2">
+          <div className="w-16 h-16 shrink-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={pie} dataKey="value" innerRadius="55%" outerRadius="100%" startAngle={90} endAngle={-270} stroke="none" isAnimationActive={false}>
+                  {pie.map(p => <Cell key={p.name} fill={p.color} />)}
+                </Pie>
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <dl className="flex-1 min-w-0 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs md:text-sm">
+            <dt className="text-slate-600">Income:</dt>
+            <dd className={`text-right font-medium ${month.income ? 'text-emerald-600' : 'text-slate-700'}`}>{money2(month.income)}</dd>
+            <dt className="text-slate-600">Expenses:</dt>
+            <dd className={`text-right font-medium ${month.expense ? 'text-rose-600' : 'text-slate-700'}`}>{month.expense ? '-' : ''}{money2(month.expense)}</dd>
+            <dt className="text-slate-600">Total:</dt>
+            <dd className={`text-right font-bold ${month.total > 0 ? 'text-emerald-600' : month.total < 0 ? 'text-rose-600' : 'text-slate-700'}`}>{money2(month.total)}</dd>
+          </dl>
         </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="relative flex flex-col gap-6 max-w-[1400px] mx-auto p-2 sm:p-4 rounded-3xl min-h-[600px]" style={{ backgroundColor: '#F3E5F5' }}>
@@ -762,11 +768,28 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       </div>
 
       {/* SUMMARY CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <SummaryCard title="Income" value={formatMoney(summary.income)} colorClass="text-emerald-700" icon="arrow-down-left" onClick={() => handleCardClick('income')} />
-        <SummaryCard title="Expenses" value={formatMoney(summary.expense)} colorClass="text-rose-700" icon="arrow-up-right" onClick={() => handleCardClick('expense')} />
-        <SummaryCard title="Investment (Profit)" value={(summary.investmentProfit < 0 ? '-' : '') + formatMoney(summary.investmentProfit)} colorClass="text-blue-700" icon="trending-up" onClick={() => handleCardClick('investment')} />
-        <SummaryCard title="Credit Card Debt" value={formatMoney(summary.creditDebt)} colorClass="text-purple-700" icon="credit-card" onClick={() => handleCardClick('credit')} />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 animate-fade-in-up">
+          <h4 className="text-center text-lg font-bold text-slate-800 mb-3">Summary</h4>
+          <div className="flex gap-3">
+            <MonthSummary month={recentSummary.months[0]} />
+            <div className="w-px bg-slate-200"></div>
+            <MonthSummary month={recentSummary.months[1]} />
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 animate-fade-in-up">
+          <h4 className="text-center text-lg font-bold text-slate-800 mb-1">Expenses - Last 7 days</h4>
+          <div className="h-44">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={recentSummary.days} margin={{ top: 20, right: 4, left: 4, bottom: 0 }}>
+                <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: '#334155' }} tick={{ fontSize: 10, fill: '#334155' }} interval={0} />
+                <Tooltip formatter={(v) => money2(v)} cursor={{ fill: '#f1f5f9' }} />
+                <Bar dataKey="value" name="Expenses" fill="#f44336" radius={[8, 8, 0, 0]} isAnimationActive={false}
+                     label={{ position: 'top', fontSize: 10, fill: '#334155', formatter: (v) => money2(v) }} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
       </div>
 
       {/* CHARTS ROW 1: Efficiency & Trend */}

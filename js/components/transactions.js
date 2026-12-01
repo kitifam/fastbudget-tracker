@@ -4,15 +4,55 @@
 // ===================================================
 
 window.TransactionsPage = {
+    _IC_ICON_MAP: {
+        'ic_workbag': 'briefcase', 'ic_plate_fork_knife': 'utensils', 'ic_fuel': 'fuel',
+        'ic_party_hat': 'sparkles', 'ic_car': 'car', 'ic_water_drop': 'droplets',
+        'ic_family': 'users', 'ic_shopping_cart': 'shopping-cart', 'ic_student_hat': 'graduation-cap',
+        'ic_book': 'book-open', 'ic_t_shirt': 'shirt', 'ic_umbrella': 'umbrella',
+        'ic_sheet_red': 'file-text', 'ic_sheet_green': 'file-text', 'ic_gift': 'gift',
+        'ic_base_pet_food': 'paw-print', 'ic_health': 'heart-pulse', 'ic_cellular': 'smartphone',
+        'ic_footprint': 'footprints', 'ic_coach': 'bus', 'ic_blank_red': 'circle-dot',
+        'ic_blank_orange': 'circle-dot', 'ic_blank_green': 'circle-dot',
+        'ic_drawing_tools': 'pencil-ruler', 'ic_base_road': 'map-pin',
+        'ic_cocktail': 'wine', 'ic_coffee': 'coffee', 'ic_controller': 'gamepad-2',
+        'ic_cruise': 'ship', 'ic_cup': 'coffee', 'ic_old_man': 'user', 'ic_power_cord': 'zap',
+        'ic_telephone': 'phone', 'ic_weights': 'wifi', 'ic_pacifier': 'baby',
+        'ic_heart': 'heart', 'ic_home': 'home', 'ic_piggy_bank': 'piggy-bank',
+        'ic_bank': 'landmark', 'ic_base_incomes': 'trending-up', 'ic_tools': 'wrench',
+        'ic_house_rent': 'house',
+    },
+    _IC_COLOR_MAP: {
+        'ic_workbag': '#f26b4f', 'ic_plate_fork_knife': '#b3261e', 'ic_fuel': '#e8b100',
+        'ic_party_hat': '#2aa7c9', 'ic_car': '#5fb8a8', 'ic_water_drop': '#29a9d6',
+        'ic_family': '#8e4f9e', 'ic_shopping_cart': '#5aaee0', 'ic_student_hat': '#3fb6b2',
+        'ic_book': '#f06b6b', 'ic_t_shirt': '#d9a93c', 'ic_umbrella': '#64748b',
+        'ic_sheet_red': '#dc2626', 'ic_sheet_green': '#16a34a', 'ic_gift': '#f43f5e',
+        'ic_base_pet_food': '#84cc16', 'ic_health': '#ef4444', 'ic_cellular': '#0ea5e9',
+        'ic_footprint': '#78716c', 'ic_coach': '#3b82f6', 'ic_blank_red': '#94a3b8',
+        'ic_blank_orange': '#94a3b8', 'ic_blank_green': '#94a3b8',
+        'ic_drawing_tools': '#8b5cf6', 'ic_base_road': '#64748b',
+        'ic_cocktail': '#f43f5e', 'ic_coffee': '#92400e', 'ic_controller': '#7c3aed',
+        'ic_cruise': '#0ea5e9', 'ic_cup': '#f97316', 'ic_old_man': '#78716c',
+        'ic_power_cord': '#eab308', 'ic_telephone': '#0ea5e9', 'ic_weights': '#6366f1',
+        'ic_pacifier': '#f9a8d4', 'ic_heart': '#ef4444', 'ic_home': '#16a34a',
+        'ic_piggy_bank': '#16a34a', 'ic_bank': '#1d4ed8', 'ic_base_incomes': '#16a34a',
+        'ic_tools': '#6366f1', 'ic_house_rent': '#0d9488',
+    },
+
     _safeIcon(icon) {
         if (!icon || icon === 'interest') return 'badge-percent';
-        if (icon.startsWith('ic_')) return 'tag';
+        if (icon.startsWith('ic_')) return this._IC_ICON_MAP[icon] || 'tag';
         return icon;
+    },
+
+    _categoryColor(icon) {
+        return this._IC_COLOR_MAP[icon] || '#94a3b8';
     },
 
     transactions: [],
     accounts: [],
     categories: [],
+    templates: [],
     totalCount: 0,
     userId: null,
     previousPage: null, 
@@ -40,32 +80,29 @@ window.TransactionsPage = {
 
     _isFabOpen: false,
 
-    handleQuickAdd(type) {
-        this.openModal();
-        
-        // 1. ดึงค่าจาก Filter มาเป็นค่าเริ่มต้น
-        let accountId = this.filters.accountId || (this.accounts && this.accounts.length > 0 ? this.accounts[0].id : '');
-        let categoryId = this.filters.categoryId || '';
-        let toAccountId = '';
-
-        // 2. จัดการกรณีโอนเงิน
-        if (type === 'transfer') {
-            // ค้นหาบัญชีที่มีคำว่า "Cash" สำหรับเป็น To Account
-            const cashAcc = this.accounts.find(a => a.name.toLowerCase().includes('cash'));
-            if (cashAcc) toAccountId = cashAcc.id;
-        }
-
-        const nameOf = id => this.accounts.find(a => String(a.id) === String(id))?.name || '';
-        this._renderFullForm({
-            type: type,
-            category_id: categoryId,
-            account_name: nameOf(accountId),
-            to_account_name: nameOf(toAccountId),
-            amount: '',
-            note: '',
-            date: this._today()
-        });
+    async handleQuickAdd(type) {
         this.toggleQuickAddMenu(false);
+        const modal = document.getElementById('tx-modal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        await this._ensureLookups();
+
+        if (type === 'transfer') {
+            const accountId = this.filters.accountId || (this.accounts?.length > 0 ? this.accounts[0].id : '');
+            const cashAcc = this.accounts.find(a => a.name.toLowerCase().includes('cash'));
+            const toAccountId = cashAcc?.id || '';
+            const nameOf = id => this.accounts.find(a => String(a.id) === String(id))?.name || '';
+            this._renderFullForm({
+                type: 'transfer',
+                account_name: nameOf(accountId),
+                to_account_name: nameOf(toAccountId),
+                amount: '', note: '', date: this._today()
+            });
+        } else {
+            const account = this._entryAccounts()[0];
+            this._renderFullForm({ type, category_id: '', account_name: account?.name || '', amount: '', note: '', date: this._today() });
+            this._openCategoryPicker();
+        }
     },
 
     toggleQuickAddMenu(open = null) {
@@ -100,16 +137,18 @@ window.TransactionsPage = {
       if (fromPage) this.previousPage = fromPage;
   
       // โหลดข้อมูลพร้อมกัน
-      const [accounts, categories, cards] = await Promise.all([
+      const [accounts, categories, cards, templates] = await Promise.all([
         DB.getAccounts(userId),
         DB.getCategories(userId),
-        DB.getCreditCards(userId)
+        DB.getCreditCards(userId),
+        DB.getRecurrent(userId)
       ]);
       this.cards = cards || [];
-      this.accounts = (accounts || []).sort((a, b) => 
+      this.accounts = (accounts || []).sort((a, b) =>
         a.name.localeCompare(b.name, 'th', { numeric: true, sensitivity: 'base' })
       );
       this.categories = categories;
+      this.templates = templates || [];
   
       await this._loadTransactions();
   
@@ -796,12 +835,102 @@ window.TransactionsPage = {
 
     async _ensureLookups(force = false) {
         if (!force && this.categories?.length) return;
-        const [accounts, categories, cards] = await Promise.all([
-            DB.getAccounts(null), DB.getCategories(null), DB.getCreditCards(null)
+        const [accounts, categories, cards, templates] = await Promise.all([
+            DB.getAccounts(null), DB.getCategories(null), DB.getCreditCards(null), DB.getRecurrent(null)
         ]);
         this.accounts = accounts || [];
         this.categories = categories || [];
         this.cards = cards || [];
+        this.templates = templates || [];
+    },
+
+    _categoryIconHtml(cat, size = 12) {
+        const color = cat?.color || this._categoryColor(cat?.icon);
+        const inner = Math.round(size / 2);
+        return `<div class="w-${size} h-${size} rounded-full flex items-center justify-center shrink-0 shadow-sm" style="background-color:${color};color:white">
+                    <i data-lucide="${this._safeIcon(cat?.icon)}" class="w-${inner} h-${inner}"></i>
+                </div>`;
+    },
+
+    _categoryButtonInner(categoryId) {
+        const cat = this.categories.find(c => String(c.id) === String(categoryId));
+        if (!cat) {
+            return `<div class="w-10 h-10 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm"><i data-lucide="tag" class="w-5 h-5"></i></div>
+                    <span class="flex-1 py-2 text-sm font-bold text-slate-400">Select category</span>
+                    <i data-lucide="chevron-down" class="w-5 h-5 text-slate-400"></i>`;
+        }
+        const parent = this.categories.find(c => String(c.id) === String(cat.parent_id));
+        return `${this._categoryIconHtml(cat, 10)}
+                <span class="flex-1 py-2 text-sm font-bold text-slate-700">${parent ? this._esc(parent.name) + ' / ' : ''}${this._esc(cat.name)}</span>
+                <i data-lucide="chevron-down" class="w-5 h-5 text-slate-400"></i>`;
+    },
+
+    _openCategoryPicker() {
+        const modal = document.getElementById('tx-modal');
+        if (!modal) return;
+        this._catExpanded = new Set();
+        const headerBg = this._modalType === 'income' ? '#4caf50' : '#f44336';
+        document.getElementById('cat-picker')?.remove();
+        modal.insertAdjacentHTML('beforeend', `
+            <div id="cat-picker" class="fixed inset-0 z-[120] flex items-center justify-center p-4">
+                <div class="absolute inset-0 bg-black/40" onclick="TransactionsPage._closeCategoryPicker()"></div>
+                <div class="relative w-full max-w-md max-h-[85vh] bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-fade-in-up">
+                    <div class="py-4 text-center text-white text-lg font-bold shrink-0" style="background-color:${headerBg}">Select category</div>
+                    <div id="cat-picker-list" class="overflow-y-auto py-2"></div>
+                </div>
+            </div>`);
+        this._renderCategoryList();
+    },
+
+    _renderCategoryList() {
+        const list = document.getElementById('cat-picker-list');
+        if (!list) return;
+        const type = this._modalType === 'income' ? 'income' : 'expense';
+        const cats = this.categories.filter(c => c.type === type && !DB.isTransferCategory(c.name));
+        const tree = DB.buildCategoryTree(cats);
+        const row = (cat, isChild) => {
+            const hasKids = !isChild && cat.children?.length > 0;
+            const open = hasKids && this._catExpanded.has(String(cat.id));
+            return `
+                <div class="flex items-center ${isChild ? 'pl-10 bg-slate-50' : ''}">
+                    <button onclick="TransactionsPage._pickCategory('${cat.id}')"
+                            class="flex-1 flex items-center gap-4 px-4 py-2 text-left hover:bg-slate-100 active:bg-slate-200">
+                        ${this._categoryIconHtml(cat, isChild ? 10 : 12)}
+                        <span class="flex-1 ${isChild ? 'text-sm' : 'text-base'} text-slate-700">${this._esc(cat.name)}</span>
+                    </button>
+                    ${hasKids ? `
+                    <button onclick="TransactionsPage._toggleCategoryGroup('${cat.id}')" class="p-4 hover:bg-slate-100 rounded-full" aria-label="Show subcategories">
+                        <i data-lucide="${open ? 'chevron-up' : 'chevron-down'}" class="w-5 h-5 text-slate-500"></i>
+                    </button>` : ''}
+                </div>
+                ${open ? cat.children.map(sub => row(sub, true)).join('') : ''}`;
+        };
+        list.innerHTML = tree.length
+            ? tree.map(root => row(root, false)).join('')
+            : '<p class="text-center text-slate-400 py-10">ไม่มีหมวดหมู่</p>';
+        lucide.createIcons();
+    },
+
+    _toggleCategoryGroup(id) {
+        const key = String(id);
+        if (this._catExpanded.has(key)) this._catExpanded.delete(key);
+        else this._catExpanded.add(key);
+        this._renderCategoryList();
+    },
+
+    _closeCategoryPicker() {
+        document.getElementById('cat-picker')?.remove();
+    },
+
+    _pickCategory(id) {
+        const input = document.getElementById('m-category');
+        const btn = document.getElementById('m-category-btn');
+        if (input) input.value = id;
+        if (this._modalTx) this._modalTx.category_id = id;
+        if (btn) btn.innerHTML = this._categoryButtonInner(id);
+        this._closeCategoryPicker();
+        lucide.createIcons();
+        document.getElementById('m-amount')?.focus();
     },
 
     // Accounts + credit cards, the way Fast Budget lists them for an entry
@@ -871,13 +1000,13 @@ window.TransactionsPage = {
 
                 <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">ประเภทรายการ</h3>
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
-                    <button onclick="TransactionsPage._renderStepCategory('income')" class="flex flex-col items-center gap-3 p-4 rounded-2xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">
+                    <button onclick="TransactionsPage.handleQuickAdd('income')" class="flex flex-col items-center gap-3 p-4 rounded-2xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">
                         <div class="w-12 h-12 rounded-full bg-emerald-500 text-white flex items-center justify-center">
                             <i data-lucide="trending-up" class="w-6 h-6"></i>
                         </div>
                         <span class="font-bold text-sm">Income</span>
                     </button>
-                    <button onclick="TransactionsPage._renderStepCategory('expense')" class="flex flex-col items-center gap-3 p-4 rounded-2xl bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all">
+                    <button onclick="TransactionsPage.handleQuickAdd('expense')" class="flex flex-col items-center gap-3 p-4 rounded-2xl bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all">
                         <div class="w-12 h-12 rounded-full bg-rose-500 text-white flex items-center justify-center">
                             <i data-lucide="trending-down" class="w-6 h-6"></i>
                         </div>
@@ -905,175 +1034,74 @@ window.TransactionsPage = {
     },
 
     applyTemplate(templateId) {
-        const templates = JSON.parse(localStorage.getItem('TX_TEMPLATES') || '[]');
-        const t = templates.find(tpl => tpl.id === templateId);
+        const t = (this.templates || []).find(tpl => String(tpl.id) === String(templateId));
         if (!t) return;
-
-        const account = this.accounts.find(a => String(a.id) === String(t.accountId));
         this._renderFullForm({
             type: t.type,
-            category_id: t.categoryId,
-            account_name: account?.name || '',
-            amount: t.amount,
-            note: t.note,
+            category_id: t.category_id,
+            account_name: t.account || '',
+            amount: t.amount || '',
+            note: t.note || '',
             date: this._today()
         });
     },
 
-    _renderStepCategory(type, search = '') {
+    _renderStepTemplates(type) {
         const modal = document.getElementById('tx-modal');
-        const showDefault = localStorage.getItem('TX_SHOW_DEFAULT_CATS') !== 'false';
-        
-        let filteredCats = this.categories.filter(c => c.type === type);
-        if (!showDefault) {
-            filteredCats = filteredCats.filter(c => !c.is_default);
-        }
-        
-        if (search) {
-            filteredCats = filteredCats.filter(c => c.name.toLowerCase().includes(search.toLowerCase()));
-        }
-
-        const tree = DB.buildCategoryTree(filteredCats);
-        const typeLabel = type === 'income' ? 'รายรับ' : 'รายจ่าย';
+        modal.classList.remove('hidden');
+        const templates = this.templates || [];
+        const backFn = this._modalTx
+            ? `TransactionsPage._renderFullForm(TransactionsPage._modalTx)`
+            : `TransactionsPage._renderStepType()`;
 
         modal.innerHTML = `
             <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm modal-backdrop" onclick="TransactionsPage.closeModal()"></div>
             <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[2.5rem] shadow-2xl p-6 max-h-[85vh] overflow-y-auto animate-fade-in-up">
                 <div class="w-12 h-1 bg-slate-200 rounded-full mx-auto mb-4"></div>
-                
-                <div class="flex items-center justify-between mb-4">
-                    <div class="flex items-center gap-2">
-                        <button onclick="TransactionsPage._renderStepType()" class="p-2 hover:bg-slate-100 rounded-full"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
-                        <h3 class="text-xl font-bold text-slate-800">${typeLabel}</h3>
-                    </div>
-                    
-                    <!-- Toggle Default Cats -->
-                    <label class="flex items-center gap-2 cursor-pointer group">
-                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest group-hover:text-slate-600 transition-colors">Default</span>
-                        <div class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" ${showDefault ? 'checked' : ''} 
-                                   class="sr-only peer" onchange="TransactionsPage.toggleDefaultCategoriesInModal('${type}')">
-                            <div class="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-500"></div>
-                        </div>
-                    </label>
-                </div>
-
-                <!-- Category Search -->
-                <div class="relative mb-6">
-                    <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"></i>
-                    <input type="text" id="cat-search" placeholder="ค้นหาหมวดหมู่..."
-                           value="${search}"
-                           oninput="TransactionsPage._renderStepCategory('${type}', this.value)"
-                           class="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-                </div>
-
-                <div class="grid grid-cols-4 gap-2">
-                    ${tree.map(root => `
-                        <button onclick="${root.children && root.children.length > 0
-                            ? `TransactionsPage._renderStepSubCategory('${type}', '${root.id}')`
-                            : `TransactionsPage._renderStepAccount('${type}', '${root.id}')`}"
-                            class="flex flex-col items-center gap-2 p-2 rounded-xl hover:bg-slate-50 transition-all relative">
-                            <div class="w-12 h-12 rounded-2xl flex items-center justify-center transition-transform active:scale-90" 
-                                 style="background-color: ${root.color}15; color: ${root.color}">
-                                <i data-lucide="${this._safeIcon(root.icon)}" class="w-6 h-6"></i>
-                            </div>
-                            <span class="text-[10px] font-bold text-slate-500 text-center truncate w-full">${root.name}</span>
-                            ${root.children && root.children.length > 0
-                                ? `<span class="absolute top-1 right-2 w-2 h-2 bg-blue-500 rounded-full border border-white"></span>`
-                                : ''}
-                        </button>
-                    `).join('')}
-                </div>
-            </div>
-        `;
-        lucide.createIcons();
-        if (search) document.getElementById('cat-search').focus();
-    },
-
-    toggleDefaultCategoriesInModal(type) {
-        const current = localStorage.getItem('TX_SHOW_DEFAULT_CATS') !== 'false';
-        localStorage.setItem('TX_SHOW_DEFAULT_CATS', (!current).toString());
-        this._renderStepCategory(type);
-    },
-
-    _renderStepSubCategory(type, parentId) {
-        const modal = document.getElementById('tx-modal');
-        const allCats = this.categories.filter(c => c.type === type);
-        const parent = allCats.find(c => c.id === parentId);
-        const subs = allCats
-            .filter(c => c.parent_id === parentId)
-            .sort((a, b) => (a.position || 0) - (b.position || 0));
-
-        modal.innerHTML = `
-            <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm modal-backdrop" onclick="TransactionsPage.closeModal()"></div>
-            <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[2.5rem] shadow-2xl p-8 max-h-[80vh] overflow-y-auto animate-fade-in-up">
-                <div class="w-12 h-1 bg-slate-200 rounded-full mx-auto mb-4"></div>
-                <div class="flex items-center gap-2 mb-5">
-                    <button onclick="TransactionsPage._renderStepCategory('${type}')" class="p-2 hover:bg-slate-100 rounded-full">
+                <div class="flex items-center gap-2 mb-4">
+                    <button onclick="${backFn}" class="p-2 hover:bg-slate-100 rounded-full">
                         <i data-lucide="arrow-left" class="w-5 h-5"></i>
                     </button>
-                    <div class="flex items-center gap-2">
-                        <div class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-                             style="background-color: ${parent?.color}20; color: ${parent?.color}">
-                            <i data-lucide="${this._safeIcon(parent?.icon)}" class="w-4 h-4"></i>
-                        </div>
-                        <h3 class="text-xl font-bold text-slate-800">${parent?.name || 'หมวดย่อย'}</h3>
+                    <h3 class="text-xl font-bold text-slate-800">Select a template</h3>
+                </div>
+                ${templates.length === 0 ? `
+                    <div class="text-center py-12 text-slate-400">
+                        <i data-lucide="star" class="w-12 h-12 mx-auto mb-3 opacity-20"></i>
+                        <p class="text-sm font-medium">No templates yet</p>
+                        <button onclick="TransactionsPage.closeModal(); navigate('templates')"
+                                class="mt-4 text-sm font-bold text-blue-500 hover:underline">+ Create template</button>
                     </div>
-                </div>
-                <!-- เลือก parent เอง (ไม่แยกหมวดย่อย) -->
-                <button onclick="TransactionsPage._renderStepAccount('${type}', '${parentId}')"
-                    class="w-full flex items-center gap-3 px-4 py-3 mb-4 rounded-xl border-2 border-dashed border-slate-200 hover:border-blue-400 hover:bg-blue-50 transition-all text-sm text-slate-500">
-                    <i data-lucide="tag" class="w-4 h-4 shrink-0"></i>
-                    <span>ใช้ทั้งหมวด <b>${parent?.name}</b> (ไม่แยกย่อย)</span>
-                </button>
-                <div class="grid grid-cols-4 gap-3">
-                    ${subs.map(sub => `
-                        <button onclick="TransactionsPage._renderStepAccount('${type}', '${sub.id}')"
-                            class="flex flex-col items-center gap-2 p-2 rounded-xl hover:bg-slate-50 transition-all">
-                            <div class="w-12 h-12 rounded-2xl flex items-center justify-center" style="background-color: ${sub.color}15; color: ${sub.color}">
-                                <i data-lucide="${this._safeIcon(sub.icon)}" class="w-6 h-6"></i>
-                            </div>
-                            <span class="text-[10px] font-bold text-slate-600 text-center truncate w-full">${sub.name}</span>
-                        </button>
-                    `).join('')}
-                </div>
+                ` : `
+                    <div class="space-y-1">
+                        ${templates.map(t => {
+                            const cat = this.categories.find(c => String(c.id) === String(t.category_id));
+                            const color = cat?.color || '#94a3b8';
+                            const icon = this._safeIcon(cat?.icon || t.categories?.icon || 'layout-template');
+                            const typeColors = { income: '#4caf50', expense: '#f44336', transfer: '#2196f3' };
+                            const typeDot = typeColors[t.type] || '#94a3b8';
+                            return `
+                                <button onclick="TransactionsPage.applyTemplate('${t.id}')"
+                                    class="w-full flex items-center gap-4 px-3 py-3 rounded-2xl hover:bg-slate-50 active:bg-slate-100 transition-all text-left">
+                                    <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0"
+                                         style="background-color: ${color}; color: white">
+                                        <i data-lucide="${icon}" class="w-6 h-6"></i>
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <p class="font-bold text-slate-700 truncate">${t.name}</p>
+                                        <p class="text-xs text-slate-400">${t.category || ''}</p>
+                                    </div>
+                                    <div class="text-right shrink-0">
+                                        ${t.amount ? `<p class="font-bold text-slate-800">฿${Number(t.amount).toLocaleString()}</p>` : ''}
+                                        <span class="inline-block w-2 h-2 rounded-full mt-1" style="background-color:${typeDot}"></span>
+                                    </div>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+                `}
             </div>
         `;
         lucide.createIcons();
-    },
-
-    _renderStepAccount(type, categoryId = null) {
-        const modal = document.getElementById('tx-modal');
-        modal.innerHTML = `
-            <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm modal-backdrop" onclick="TransactionsPage.closeModal()"></div>
-            <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[2.5rem] shadow-2xl p-8 max-h-[80vh] overflow-y-auto animate-fade-in-up">
-                <div class="w-12 h-1 bg-slate-200 rounded-full mx-auto mb-4"></div>
-                <div class="flex items-center gap-2 mb-6">
-                    <button onclick="${type === 'transfer' ? 'TransactionsPage._renderStepType()' : 'TransactionsPage._renderStepCategory(\''+type+'\')'}" class="p-2 hover:bg-slate-100 rounded-full"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
-                    <h3 class="text-xl font-bold text-slate-800">เลือกบัญชี${type === 'transfer' ? 'ต้นทาง' : ''}</h3>
-                </div>
-                <div class="space-y-3">
-                    ${this._entryAccounts().map((a, i) => `
-                        <button onclick="TransactionsPage._pickAccount('${type}', '${categoryId || ''}', ${i})"  
-                                class="w-full flex items-center gap-4 p-4 rounded-2xl border border-slate-100 hover:border-blue-500 hover:bg-blue-50 transition-all text-left">
-                            <div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center">
-                                <i data-lucide="${a.isCard ? 'credit-card' : 'landmark'}" class="w-5 h-5 text-slate-500"></i>
-                            </div>
-                            <div>
-                                <p class="font-bold text-slate-700">${this._esc(a.name)}</p>
-                                <p class="text-xs text-slate-400">${Format.money(a.balance)}</p>
-                            </div>
-                        </button>
-                    `).join('')}
-                </div>
-            </div>
-        `;
-        lucide.createIcons();
-    },
-
-    _pickAccount(type, categoryId, index) {
-        const account = this._entryAccounts()[index];
-        this._renderFullForm({ type, category_id: categoryId, account_name: account?.name || '', amount: '', note: '', date: this._today() });
     },
 
     _renderFullForm(tx) {
@@ -1124,10 +1152,10 @@ window.TransactionsPage = {
                         </button>
                         <h3 class="text-xl font-medium">${tx.id ? 'Edit ' + tx.type : active.title}</h3>
                     </div>
-                    <div class="flex items-center gap-3">
-                        <button class="p-1 hover:bg-white/20 rounded-full transition-colors"><i data-lucide="star" class="w-5 h-5"></i></button>
-                        <button class="p-1 hover:bg-white/20 rounded-full transition-colors"><i data-lucide="more-vertical" class="w-5 h-5"></i></button>
-                    </div>
+                    ${!tx.id ? `
+                    <button onclick="TransactionsPage._renderStepTemplates('${tx.type}')" class="p-1 hover:bg-white/20 rounded-full transition-colors" title="Templates">
+                        <i data-lucide="star" class="w-5 h-5"></i>
+                    </button>` : ''}
                 </div>
 
                 <!-- SCROLLABLE CONTENT -->
@@ -1147,30 +1175,11 @@ window.TransactionsPage = {
 
                         <!-- Category Selector (Hide if transfer) -->
                         <div id="m-category-container" class="${tx.type === 'transfer' ? 'hidden' : ''}">
-                            <div class="flex items-center gap-4 bg-[#f5f5f5] rounded-xl px-4 py-1.5">
-                                <div class="w-10 h-10 rounded-full bg-white flex items-center justify-center text-slate-500 shadow-sm">
-                                    <i data-lucide="tag" class="w-5 h-5"></i>
-                                </div>
-                                <select id="m-category" class="flex-1 bg-transparent border-none py-3 text-sm font-bold text-slate-700 focus:outline-none">
-                                    <option value="">Select category</option>
-                                    ${(() => {
-                                        const baseCats = this.categories.filter(c =>
-                                            (c.type === tx.type || String(c.id) === String(tx.category_id)) &&
-                                            !DB.isTransferCategory(c.name)
-                                        );
-                                        const tree = DB.buildCategoryTree(baseCats);
-                                        return tree.map(root => {
-                                            if (root.children && root.children.length > 0) {
-                                                return `<optgroup label="${root.name}">
-                                                    <option value="${root.id}" ${String(tx.category_id) === String(root.id) ? 'selected' : ''}>${root.name}</option>
-                                                    ${root.children.map(sub => `<option value="${sub.id}" ${String(tx.category_id) === String(sub.id) ? 'selected' : ''}>  └ ${sub.name}</option>`).join('')}
-                                                </optgroup>`;
-                                            }
-                                            return `<option value="${root.id}" ${String(tx.category_id) === String(root.id) ? 'selected' : ''}>${root.name}</option>`;
-                                        }).join('');
-                                    })()}
-                                </select>
-                            </div>
+                            <input type="hidden" id="m-category" value="${this._esc(tx.category_id ?? '')}">
+                            <button type="button" id="m-category-btn" onclick="TransactionsPage._openCategoryPicker()"
+                                    class="w-full flex items-center gap-4 bg-[#f5f5f5] rounded-xl px-4 py-2 text-left">
+                                ${this._categoryButtonInner(tx.category_id)}
+                            </button>
                             <div class="mt-2 pl-16 text-xs text-slate-400 font-medium">
                                 Total: <span class="font-bold text-slate-600">0.00 ฿</span>
                             </div>
@@ -1277,17 +1286,6 @@ window.TransactionsPage = {
                         </label>
                     </div>
 
-                    <!-- ATTACHMENTS -->
-                    <div class="grid grid-cols-2 gap-4 pb-4 opacity-50">
-                        <button disabled class="flex items-center justify-center gap-2 py-3 border border-slate-200 rounded-full text-[10px] font-bold text-slate-400 uppercase tracking-widest cursor-not-allowed">
-                            <i data-lucide="pickaxe" class="w-4 h-4 text-amber-500"></i>
-                            Camera
-                        </button>
-                        <button disabled class="flex items-center justify-center gap-2 py-3 border border-slate-200 rounded-full text-[10px] font-bold text-slate-400 uppercase tracking-widest cursor-not-allowed">
-                            <i data-lucide="pickaxe" class="w-4 h-4 text-amber-500"></i>
-                            Attach
-                        </button>
-                    </div>
                 </div>
 
                 <!-- FOOTER BUTTONS -->

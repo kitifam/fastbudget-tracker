@@ -46,10 +46,15 @@ const SettingsPage = {
         ${this.categoryCard()}
         ${this.card('upload', 'Import ไฟล์ .bak จาก Fast Budget', `
           <p class="text-sm text-slate-500 mb-3">แทนที่ข้อมูลออนไลน์ทั้งหมดด้วยไฟล์ที่เลือก ระบบจะสำรองข้อมูลเดิมไว้ใน Supabase Storage ก่อนอัตโนมัติ</p>
-          <label for="settings-import-input" class="${btn} cursor-pointer text-white bg-blue-500 hover:bg-blue-600">
-            <i data-lucide="folder-open" class="w-4 h-4"></i> เลือกไฟล์ .bak
-          </label>
+          <div id="settings-drop" ondragover="SettingsPage.onDragOver(event)" ondragleave="SettingsPage.onDragLeave(event)" ondrop="SettingsPage.onDrop(event)"
+               class="flex flex-col sm:flex-row items-center gap-3 p-4 rounded-xl border-2 border-dashed border-slate-200 transition-colors">
+            <label for="settings-import-input" class="${btn} cursor-pointer text-white bg-blue-500 hover:bg-blue-600">
+              <i data-lucide="folder-open" class="w-4 h-4"></i> เลือกไฟล์ .bak
+            </label>
+            <span class="text-sm text-slate-400">หรือลากไฟล์ .bak มาวางที่นี่</span>
+          </div>
           <input id="settings-import-input" type="file" accept=".bak,.db,.sqlite,.sqlite3" class="hidden" onchange="SettingsPage.onImport(this)">
+          <div id="settings-import-confirm" class="hidden mt-3"></div>
           <p id="settings-progress" class="hidden mt-3 text-sm text-blue-600"></p>`)}
         ${this.card('download', 'Export ไฟล์ .bak สำหรับ Fast Budget', `
           <p class="text-sm text-slate-500 mb-3">สร้างไฟล์ .bak จากข้อมูลออนไลน์ล่าสุด นำไป Restore ในแอป Fast Budget ได้</p>
@@ -234,12 +239,64 @@ const SettingsPage = {
     await this.runSave(DB.deleteAccountRow(kind === 'card' ? 'credit_cards' : 'account', id), 'ลบแล้ว');
   },
 
-  async onImport(input) {
+  onImport(input) {
     const file = input.files[0];
     input.value = '';
+    if (file) this.askImport(file);
+  },
+
+  _dropZone(active) {
+    const zone = document.getElementById('settings-drop');
+    if (!zone) return;
+    zone.classList.toggle('border-blue-400', active);
+    zone.classList.toggle('bg-blue-50', active);
+    zone.classList.toggle('border-slate-200', !active);
+  },
+
+  onDragOver(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    this._dropZone(true);
+  },
+
+  onDragLeave(e) {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    this._dropZone(false);
+  },
+
+  onDrop(e) {
+    e.preventDefault();
+    this._dropZone(false);
+    const file = e.dataTransfer.files[0];
     if (!file) return;
-    const ok = confirm(`Import "${file.name}" ขึ้นออนไลน์?\n\nข้อมูลออนไลน์เดิมจะถูกแทนที่ทั้งหมด (มีการสำรองไว้ใน Supabase Storage ก่อน)`);
-    if (!ok) return;
+    if (!/\.(bak|db|sqlite3?)$/i.test(file.name)) return Toast.show('กรุณาเลือกไฟล์ .bak', 'error');
+    this.askImport(file);
+  },
+
+  askImport(file) {
+    this._pendingFile = file;
+    const box = document.getElementById('settings-import-confirm');
+    box.innerHTML = `
+      <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm">
+        <p class="text-slate-700">Import <b>${this.esc(file.name)}</b> (${(file.size / 1048576).toFixed(1)} MB) ขึ้นออนไลน์?</p>
+        <p class="text-slate-500 mt-1">ข้อมูลออนไลน์เดิมจะถูกแทนที่ทั้งหมด (มีการสำรองไว้ใน Supabase Storage ก่อน)</p>
+        <div class="flex gap-2 mt-3">
+          <button onclick="SettingsPage.confirmImport()" class="px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-500 hover:bg-blue-600">Import</button>
+          <button onclick="SettingsPage.cancelImport()" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200">ยกเลิก</button>
+        </div>
+      </div>`;
+    box.classList.remove('hidden');
+  },
+
+  cancelImport() {
+    this._pendingFile = null;
+    document.getElementById('settings-import-confirm')?.classList.add('hidden');
+  },
+
+  async confirmImport() {
+    const file = this._pendingFile;
+    this.cancelImport();
+    if (!file) return;
 
     const progress = document.getElementById('settings-progress');
     const show = text => { progress.textContent = text; progress.classList.remove('hidden'); };

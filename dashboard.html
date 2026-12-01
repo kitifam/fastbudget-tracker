@@ -182,7 +182,7 @@
   </main>
 
   <!-- Shared Modal Containers -->
-  <div id="tx-modal" class="hidden fixed inset-0 z-[60]"></div>
+  <div id="tx-modal" class="hidden fixed inset-0 z-[110]"></div>
   <div id="account-modal" class="hidden fixed inset-0 z-50"></div>
   <div id="investment-modal" class="hidden fixed inset-0 z-50"></div>
   <div id="cc-modal" class="hidden fixed inset-0 z-50"></div>
@@ -205,21 +205,21 @@
   </script>
   <script src="js/toast.js?v=2"></script>
   <script src="js/auth.js?v=5"></script>
-  <script src="js/transaction-rules.js?v=1"></script>
+  <script src="js/transaction-rules.js?v=3"></script>
   <script src="js/db.js?v=22"></script>
   <script src="js/fb-backup.js?v=1"></script>
   <script src="js/fb-sync.js?v=2"></script>
-  <script src="js/components/transactions.js?v=9"></script>
+  <script src="js/components/transactions.js?v=17"></script>
   <script src="js/components/accounts.js?v=10"></script>
   <script src="js/components/investments.js?v=16"></script>
-  <script type="text/babel" src="js/components/overview.jsx?v=7"></script>
+  <script type="text/babel" src="js/components/overview.jsx?v=11"></script>
   <script src="js/components/creditcards.js?v=8"></script>
   <script src="js/components/schedules.js?v=2"></script>
   <script src="js/components/budgets.js?v=2"></script>
   <script src="js/components/templates.js?v=2"></script>
   <script src="js/components/reports.js?v=6"></script>
   <script src="js/components/forecast.js?v=1"></script>
-  <script src="js/components/settings.js?v=3"></script>
+  <script src="js/components/settings.js?v=4"></script>
 
   <script>
     // ===================================================
@@ -320,6 +320,8 @@
     }
 
     async function navigate(page, updateHash = true) {
+      // Always close tx-modal when navigating away from any page
+      document.getElementById('tx-modal')?.classList.add('hidden');
       if (navigating) return;
       navigating = true;
       let delayedSpinner = null;
@@ -332,7 +334,7 @@
           'overview', 'dashboard', 'transactions', 'accounts', 'investments', 'creditcards',
           'schedules', 'budgets', 'templates', 'reports', 'forecast', 'settings'
         ]);
-        if (!window.sqliteDB && page !== 'settings') {
+        if (!window.sqliteDB && page !== 'settings' && !_devMode) {
           page = 'settings';
           history.replaceState(null, '', '#settings');
           Toast.show('กรุณา Import ไฟล์ .bak ก่อนใช้งาน', 'warning');
@@ -507,6 +509,11 @@
     })();
 
     window.addEventListener('popstate', () => {
+      const modal = document.getElementById('tx-modal');
+      if (modal && !modal.classList.contains('hidden')) {
+        modal.classList.add('hidden');
+        return; // back button closes modal; don't navigate
+      }
       const page = window.location.hash.substring(1) || 'overview';
       navigate(page, false);
     });
@@ -559,10 +566,71 @@
       }
     });
 
+    let _devMode = false;
+    const _devAllowed = ['127.0.0.1', 'localhost'].includes(location.hostname)
+      && new URLSearchParams(location.search).has('dev');
+    function startDevMode() {
+      if (!_devAllowed) return;
+      _devMode = true;
+      const _devCats = [
+        { id: 23, name: 'Food',          type: 'expense', icon: 'ic_plate_fork_knife', color: null, parent_id: null },
+        { id: 36, name: 'Shopping',      type: 'expense', icon: 'ic_shopping_cart',    color: null, parent_id: null },
+        { id: 26, name: 'Car Fuel',      type: 'expense', icon: 'ic_fuel',             color: null, parent_id: null },
+        { id: 24, name: 'Entertainment', type: 'expense', icon: 'ic_party_hat',        color: null, parent_id: null },
+        { id: 34, name: 'Utilities',     type: 'expense', icon: 'ic_water_drop',       color: null, parent_id: null },
+        { id: 29, name: 'Medical',       type: 'expense', icon: 'ic_health',           color: null, parent_id: null },
+        { id: 31, name: 'Insurance',     type: 'expense', icon: 'ic_umbrella',         color: null, parent_id: null },
+        { id: 37, name: 'Borrow',        type: 'expense', icon: 'ic_footprint',        color: null, parent_id: null },
+        { id: 87, name: 'Work+',         type: 'income',  icon: 'ic_workbag',          color: null, parent_id: null },
+        { id: 13, name: 'Deposit',       type: 'income',  icon: 'ic_piggy_bank',       color: null, parent_id: null },
+        { id: 5,  name: 'Cashback',      type: 'income',  icon: 'ic_base_incomes',     color: null, parent_id: null },
+      ];
+      const _origDB = {
+        getCategories:   DB.getCategories,
+        getAccounts:     DB.getAccounts,
+        getCreditCards:  DB.getCreditCards,
+        getRecurrent:    DB.getRecurrent,
+        getTransactions: DB.getTransactions,
+      };
+      DB.getCategories   = async () => _devCats;
+      DB.getAccounts     = async () => [{ id: 1, name: 'Test Cash', balance: 10000, type: 'asset', used: 1 }];
+      DB.getCreditCards  = async () => [];
+      DB.getRecurrent    = async () => [];
+      DB.getTransactions = async () => ({ data: [], count: 0 });
+
+      FbSync.importBak = async (SQL, bytes, fileName, onProgress) => {
+        onProgress('กำลังโหลด (dev mode)...');
+        window.sqliteDB = new SQL.Database(bytes);
+        window.sqliteTemplateBytes = bytes;
+        window.sqlDbFileName = fileName;
+        Object.assign(DB, _origDB);
+        TransactionsPage.categories = [];
+        TransactionsPage.accounts = [];
+        TransactionsPage.cards = [];
+        const all = FbBackup.readAll(window.sqliteDB);
+        const total = Object.values(all).reduce((n, t) => n + t.values.length, 0);
+        return { total };
+      };
+
+      startOnline = async () => {
+        document.getElementById('db-file-name').textContent = window.sqlDbFileName || 'Local';
+        document.getElementById('db-mode').textContent = 'Dev (local)';
+        await initApp();
+      };
+
+      localStorage.removeItem('TX_SHOW_DEFAULT_CATS');
+      document.getElementById('db-picker-overlay').classList.add('hidden');
+      document.getElementById('db-file-name').textContent = 'Dev Mode';
+      document.getElementById('db-mode').textContent = 'Dev';
+      onlineState = 'ready';
+      setTimeout(initApp, 100);
+    }
+
     Auth.onChange(session => {
       renderAuthStatus(session);
       if (session && onlineState === 'off') setTimeout(startOnline, 0);
-      if (!session && onlineState !== 'off') location.reload();
+      if (!session && onlineState === 'off') setTimeout(startDevMode, 0);
+      if (!session && onlineState !== 'off' && !_devMode) location.reload();
     });
 
   </script>

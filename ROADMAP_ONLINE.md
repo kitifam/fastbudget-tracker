@@ -132,7 +132,8 @@
 
 ### หลัง P5: ปรับปรุงจากแผนเดิม
 - [ ] ขั้น 1: แก้ตัวกรองโอนเงิน `i_e=2` (`js/db.js` ราว บรรทัด 265) ที่ทำให้ผลว่าง; category filter รองรับ multi_category
-- [ ] ขั้น 2 (ต้องขออนุมัติ เพราะยอดรวมจะเปลี่ยน): นับ `CCARD_Manual_Bill` / `CCARD_Monthly_Bill` เป็น transfer-like ใน `js/transaction-rules.js` ไม่ให้นับซ้ำเป็นค่าใช้จ่าย (ปี 2025 ซ้ำ 664,860 บาท)
+- [x] ขั้น 2 (ผู้ใช้อนุมัติ 2026-12-01): `isTransferLike` ใน `js/transaction-rules.js` ใช้ `DB.isTransferCategory` จึงนับ `CCARD_Manual_Bill` / `CCARD_Monthly_Bill` เป็น transfer-like (พ.ย. 2569 รายรับ/รายจ่ายลดลงฝั่งละ 33,036.79)
+- [x] ขั้น 3 (ผู้ใช้อนุมัติ 2026-12-01): `filterVisible` ตัดเฉพาะรายการโอน/จ่ายบัตร เหมือน Summary ของแอป (ไม่ซ่อน `Investment*` / `Modified Bal*` แล้ว) ตรวจกับแอปบน emulator: พ.ย. 2569 รายรับ 430,982.30 รายจ่าย 57,891.95 ตรงกัน
 - [x] ขั้น 4: `getBudgets` / `getSchedules` คืนข้อมูลจริง (เสร็จใน P5c)
 
 ## เรื่องค้าง / ข้อควรระวัง

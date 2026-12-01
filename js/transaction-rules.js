@@ -6,7 +6,7 @@
 window.TransactionRules = {
     isTransferLike(tx) {
         const cat = (tx.categories?.name) || '';
-        return cat === 'Transfer between accounts' || tx.type === 'transfer';
+        return tx.type === 'transfer' || DB.isTransferCategory(cat);
     },
 
     isModifiedBalance(tx) {
@@ -21,14 +21,9 @@ window.TransactionRules = {
         return false;
     },
 
-    // Used by overview.jsx — excludes hidden entries; transfers shown only when showTransfers=true
+    // Same as Fast Budget's Summary: only transfers and card payments are left out (unless showTransfers)
     filterVisible(transactions, showTransfers) {
-        return (transactions || []).filter(tx => {
-            if (this.isModifiedBalance(tx)) return false;
-            if (this.isHiddenFromSummary(tx)) return false;
-            if (!showTransfers && this.isTransferLike(tx)) return false;
-            return true;
-        });
+        return (transactions || []).filter(tx => showTransfers || !this.isTransferLike(tx));
     },
 
     // Used by reports.js — always excludes transfers and non-financial entries
