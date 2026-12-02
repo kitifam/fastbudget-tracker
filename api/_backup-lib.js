@@ -106,11 +106,18 @@ export async function sendBackupEmail({ apiKey, from, to, entry, labels, bytes }
     body: JSON.stringify({
       from, to: [to],
       subject: `FastBudget backup ${entry.date} (${labels.join(' + ')})`,
-      text: `FastBudget full backup of ${entry.date}\nKept as: ${entry.tags.join(', ')}\nSize: ${(bytes.length / 1048576).toFixed(1)} MB\n\nRestore it in the FastBudget Settings > Backup page or in the Fast Budget app.`,
+      text: `FastBudget full backup of ${entry.date}\n${entry.tags.length ? `Kept as: ${entry.tags.join(', ')}\n` : ''}Size: ${(bytes.length / 1048576).toFixed(1)} MB\n\nRestore it in the FastBudget Settings > Backup page or in the Fast Budget app.`,
       attachments: [{ filename: entry.file, content: bytes.toString('base64') }]
     })
   });
   if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 200)}`);
+}
+
+// Emails one stored backup file (picked in the Settings page) to the configured address
+export async function emailBackupFile(sb, path, email) {
+  const bytes = await downloadBytes(sb, path);
+  const file = path.split('/').pop();
+  await sendBackupEmail({ ...email, entry: { file, date: file.replace(/\.bak$/, ''), tags: [] }, labels: ['requested'], bytes });
 }
 
 // ---------- one user ----------

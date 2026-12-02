@@ -116,14 +116,17 @@ const SettingsPage = {
   },
 
   _renderBackup() {
-    const btn = 'flex items-center justify-center gap-2 py-4 rounded-full bg-slate-800 hover:bg-slate-900 text-white font-bold tracking-widest text-sm';
+    const btn = 'flex flex-col items-center justify-center gap-1 py-4 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white';
+    const label = (icon, title) => `<i data-lucide="${icon}" class="w-6 h-6"></i>
+      <span class="text-sm font-bold tracking-widest leading-none">${title}</span>
+      <span class="text-[10px] tracking-widest text-white/60 leading-none">DATABASE (.bak)</span>`;
     return `
       <div class="bg-white rounded-3xl shadow-sm p-5 space-y-5">
         <div class="grid grid-cols-2 gap-3">
           <button onclick="SettingsPage.exportBak()" class="${btn} ${window.sqliteDB ? '' : 'opacity-40 pointer-events-none'}">
-            <i data-lucide="download" class="w-4 h-4"></i> EXPORT DATABASE</button>
+            ${label('download', 'EXPORT')}</button>
           <label for="settings-import-input" class="${btn} cursor-pointer">
-            <i data-lucide="upload" class="w-4 h-4"></i> IMPORT DATABASE</label>
+            ${label('upload', 'IMPORT')}</label>
         </div>
         <input id="settings-import-input" type="file" accept=".bak,.db,.sqlite,.sqlite3" class="hidden" onchange="SettingsPage.onImport(this)">
         <div id="settings-drop" ondragover="SettingsPage.onDragOver(event)" ondragleave="SettingsPage.onDragLeave(event)" ondrop="SettingsPage.onDrop(event)"
@@ -177,8 +180,10 @@ const SettingsPage = {
             <span class="block text-sm text-slate-800 truncate">${this.esc(f.name)}</span>
             <span class="block text-xs text-slate-400">${f.created_at ? new Date(f.created_at).toLocaleString('th-TH') : ''} · ${((f.metadata?.size || 0) / 1048576).toFixed(1)} MB</span>
           </span>
-          <button onclick="SettingsPage.downloadBackup(${i})" class="px-3 py-1.5 rounded-full text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100">Download</button>
-          <button onclick="SettingsPage.restoreBackup(${i})" class="px-3 py-1.5 rounded-full text-xs font-medium text-amber-700 bg-amber-50 hover:bg-amber-100">Restore</button>
+          <button onclick="SettingsPage.downloadBackup(${i})" aria-label="Download" title="Download" class="p-2 rounded-full text-blue-600 hover:bg-blue-50 shrink-0"><i data-lucide="download" class="w-4 h-4"></i></button>
+          <button onclick="SettingsPage.restoreBackup(${i})" aria-label="Restore (กู้คืนทับข้อมูลออนไลน์)" title="Restore (กู้คืนทับข้อมูลออนไลน์)" class="p-2 rounded-full text-amber-600 hover:bg-amber-50 shrink-0"><i data-lucide="history" class="w-4 h-4"></i></button>
+          <button onclick="SettingsPage.emailBackup(this, ${i}, 'import')" aria-label="Send by e-mail" title="ส่งไฟล์นี้ไปที่ ${this.BACKUP_EMAIL}" class="p-2 rounded-full text-emerald-600 hover:bg-emerald-50 shrink-0"><i data-lucide="mail" class="w-4 h-4"></i></button>
+          <button onclick="SettingsPage.deleteBackup(${i})" aria-label="Delete" title="ลบชุดสำรองนี้" class="p-2 rounded-full text-rose-500 hover:bg-rose-50 shrink-0"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
         </div>`).join('') : '<p class="text-sm text-slate-400 py-2">ยังไม่มีไฟล์สำรอง</p>';
       if (window.lucide) lucide.createIcons();
     } catch (err) {
@@ -208,8 +213,10 @@ const SettingsPage = {
               <span class="text-xs text-slate-400">· ${((e.size || 0) / 1048576).toFixed(1)} MB</span></span>
             <span class="flex flex-wrap gap-1 mt-1">${e.tags.map(t => `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${this.GFS_TAGS[t][1]}">${this.GFS_TAGS[t][0]}${(t === 'weekly' || t === 'monthly') && e.emailed?.[t] ? ' ✉' : ''}</span>`).join('')}</span>
           </span>
-          <button onclick="SettingsPage.downloadGfs(${i})" class="px-3 py-1.5 rounded-full text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100">Download</button>
-          <button onclick="SettingsPage.restoreGfs(${i})" class="px-3 py-1.5 rounded-full text-xs font-medium text-amber-700 bg-amber-50 hover:bg-amber-100">Restore</button>
+          <button onclick="SettingsPage.downloadGfs(${i})" aria-label="Download" title="Download" class="p-2 rounded-full text-blue-600 hover:bg-blue-50 shrink-0"><i data-lucide="download" class="w-4 h-4"></i></button>
+          <button onclick="SettingsPage.restoreGfs(${i})" aria-label="Restore (กู้คืนทับข้อมูลออนไลน์)" title="Restore (กู้คืนทับข้อมูลออนไลน์)" class="p-2 rounded-full text-amber-600 hover:bg-amber-50 shrink-0"><i data-lucide="history" class="w-4 h-4"></i></button>
+          <button onclick="SettingsPage.emailBackup(this, ${i}, 'gfs')" aria-label="Send by e-mail" title="ส่งไฟล์นี้ไปที่ ${this.BACKUP_EMAIL}" class="p-2 rounded-full text-emerald-600 hover:bg-emerald-50 shrink-0"><i data-lucide="mail" class="w-4 h-4"></i></button>
+          <button onclick="SettingsPage.deleteGfs(${i})" aria-label="Delete" title="ลบชุดสำรองนี้" class="p-2 rounded-full text-rose-500 hover:bg-rose-50 shrink-0"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
         </div>`).join('') : '<p class="text-sm text-slate-400 py-2">ยังไม่มีชุดสำรอง (ระบบจะสำรองครั้งแรกคืนนี้ หรือกด BACKUP NOW)</p>';
       if (window.lucide) lucide.createIcons();
     } catch (err) {
@@ -252,7 +259,29 @@ const SettingsPage = {
     }
   },
 
-  async restoreGfs(i) {
+  restoreGfs(i) {
+    this._guardRestore(() => this._doRestoreGfs(i));
+  },
+
+  async deleteGfs(i) {
+    const entry = this._gfs[i];
+    if (!confirm(`ลบชุดสำรอง ${entry.file} (${entry.tags.join(', ')})?\nลบแล้วกู้คืนไม่ได้`)) return;
+    try {
+      const uid = (await Auth.getOnlineSession())?.user?.id;
+      const bucket = window.sb.storage.from(FbSync.BUCKET);
+      const left = this._gfs.filter((_, k) => k !== i).map(({ path, ...e }) => e);
+      const saved = await bucket.upload(`${uid}/gfs/index.json`, new Blob([JSON.stringify(left)], { type: 'application/json' }), { upsert: true, contentType: 'application/json' });
+      if (saved.error) throw saved.error;
+      const removed = await bucket.remove([entry.path]);
+      if (removed.error) throw removed.error;
+      Toast.show('ลบชุดสำรองแล้ว', 'success');
+    } catch (err) {
+      Toast.show('ลบไม่สำเร็จ: ' + err.message, 'error');
+    }
+    await this.loadGfs();
+  },
+
+  async _doRestoreGfs(i) {
     try {
       this.askImport(new File([await this._pathBytes(this._gfs[i].path)], this._gfs[i].file));
       document.getElementById('settings-import-confirm')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -307,7 +336,63 @@ const SettingsPage = {
     }
   },
 
-  async restoreBackup(i) {
+  // Restoring over existing online data asks for the same password as Clear all data
+  _guardRestore(action) {
+    if (!window.sqliteDB) return action();
+    this.requirePassword('Restore ทับข้อมูลเดิม', 'ข้อมูลออนไลน์ปัจจุบันจะถูกแทนที่ด้วยชุดสำรองนี้ (ระบบสำรองข้อมูลเดิมไว้ก่อนอัตโนมัติ) ใส่รหัสผ่านเพื่อดำเนินการต่อ', action);
+  },
+
+  requirePassword(title, text, action) {
+    this._afterPassword = action;
+    this.modalShell(title, `
+      <p class="text-sm text-slate-600">${text}</p>
+      ${this.field('รหัสผ่าน', '<input id="f-pw" type="password" autocomplete="off" onkeydown="if (event.key === \'Enter\') SettingsPage.submitPassword()" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-200">')}`,
+      `<button onclick="SettingsPage.closeForm()" class="flex-1 py-2.5 rounded-lg text-sm font-medium border border-slate-200 text-slate-600 hover:bg-slate-50">ยกเลิก</button>
+       <button onclick="SettingsPage.submitPassword()" class="flex-1 py-2.5 rounded-lg text-sm font-medium bg-amber-500 hover:bg-amber-600 text-white">ยืนยัน</button>`);
+    document.getElementById('f-pw')?.focus();
+  },
+
+  submitPassword() {
+    if (this.value('f-pw') !== this.CLEAR_PASSWORD) return Toast.show('รหัสผ่านไม่ถูกต้อง', 'error');
+    const action = this._afterPassword;
+    this._afterPassword = null;
+    this.closeForm();
+    action();
+  },
+
+  restoreBackup(i) {
+    this._guardRestore(() => this._doRestoreBackup(i));
+  },
+
+  // Sends one stored backup to the backup e-mail through /api/backup (needs RESEND_API_KEY on Vercel)
+  async emailBackup(btn, i, list) {
+    const path = list === 'gfs' ? this._gfs[i].path : this._backups[i];
+    btn.disabled = true;
+    btn.classList.add('opacity-40');
+    try {
+      const session = await Auth.getOnlineSession();
+      const res = await fetch(`${apiBase()}/api/backup?action=email&path=${encodeURIComponent(path)}`, { method: 'POST', headers: { Authorization: `Bearer ${session.access_token}` } });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      Toast.show(`ส่ง ${json.sent} ไปที่ ${json.to} แล้ว`, 'success');
+    } catch (err) {
+      Toast.show('ส่งอีเมลไม่สำเร็จ: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('opacity-40');
+    }
+  },
+
+  async deleteBackup(i) {
+    const name = this._backups[i].split('/').pop();
+    if (!confirm(`ลบชุดสำรอง ${name}?\nลบแล้วกู้คืนไม่ได้`)) return;
+    const { error } = await window.sb.storage.from(FbSync.BUCKET).remove([this._backups[i]]);
+    if (error) return Toast.show('ลบไม่สำเร็จ: ' + error.message, 'error');
+    Toast.show('ลบชุดสำรองแล้ว', 'success');
+    await this.loadBackups();
+  },
+
+  async _doRestoreBackup(i) {
     const name = this._backups[i].split('/').pop();
     try {
       const bytes = await this._backupBytes(i);

@@ -2,7 +2,7 @@
 // Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, RESEND_API_KEY
 // Optional: BACKUP_USER_IDS (comma separated, default every user with imported data), BACKUP_EMAIL_TO, BACKUP_EMAIL_FROM
 import { createClient } from '@supabase/supabase-js';
-import { loadFbBackup, loadSql, runUserBackup } from './_backup-lib.js';
+import { emailBackupFile, loadFbBackup, loadSql, runUserBackup } from './_backup-lib.js';
 
 const DEFAULT_TO = 'kitifam.yt@gmail.com';
 const DEFAULT_FROM = 'FastBudget Backup <onboarding@resend.dev>';
@@ -37,10 +37,21 @@ export default async function handler(req, res) {
       uids = [data.user.id];
     }
 
-    const [SQL, FbBackup] = [await loadSql(), loadFbBackup()];
-    const email = isCron && RESEND_API_KEY
+    const mailConfig = RESEND_API_KEY
       ? { apiKey: RESEND_API_KEY, to: process.env.BACKUP_EMAIL_TO || DEFAULT_TO, from: process.env.BACKUP_EMAIL_FROM || DEFAULT_FROM }
       : null;
+
+    // "Send by e-mail" for one stored file, only from the signed-in user's own folder
+    if (!isCron && req.query?.action === 'email') {
+      const path = String(req.query.path || '');
+      if (!path.startsWith(`${uids[0]}/`) || !path.endsWith('.bak') || path.includes('..')) return res.status(400).json({ error: 'invalid path' });
+      if (!mailConfig) return res.status(500).json({ error: 'RESEND_API_KEY not set' });
+      await emailBackupFile(sb, path, mailConfig);
+      return res.status(200).json({ sent: path.split('/').pop(), to: mailConfig.to });
+    }
+
+    const [SQL, FbBackup] = [await loadSql(), loadFbBackup()];
+    const email = isCron ? mailConfig : null;
     const force = !isCron && req.query?.force === '1';
 
     const results = [];
