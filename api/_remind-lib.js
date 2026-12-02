@@ -56,7 +56,7 @@ export async function collectItems(sb, uid, today, R) {
   for (const b of bills) items.push({ name: b.name, date: b.next_date, source: 'bill', daysBefore: b.days_before });
 
   const cards = await fetchAll(() => sb.from('credit_cards').select('name,payment_day,value').eq('user_id', uid).is('deleted_at', null)
-    .gte('use_account', 1).gt('payment_day', 0).order('_id'));
+    .eq('use_account', 1).gt('payment_day', 0).order('_id'));
   if (!cards.length) return items;
 
   const since = Date.parse(`${today}T00:00:00Z`) - 70 * 86400000;

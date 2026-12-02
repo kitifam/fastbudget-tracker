@@ -23,6 +23,7 @@ window.Prefs = {
 window.OverviewCfg = {
   SECTIONS: [
     ['summary', 'Summary'],
+    ['bills', 'Upcoming bills'],
     ['accounts', 'Accounts'],
     ['last7', 'Chart: Expenses'],
     ['budgets', 'Budgets'],
@@ -35,18 +36,26 @@ window.OverviewCfg = {
     ['last31', 'Last 31 days'], ['lastMonth', 'Last month'], ['thisYear', 'This year'], ['lastYear', 'Last year'], ['total', 'Total']
   ],
   CHART_MODES: [['expense', 'Expenses'], ['income', 'Income'], ['both', 'Both']],
-  EDITABLE: ['summary', 'accounts', 'last7', 'budgets'],
+  EDITABLE: ['summary', 'accounts', 'last7', 'budgets', 'bills'],
   DEFAULTS: {
     summary: { count: 4, slots: ['yesterday', 'last7', 'thisMonth', 'thisYear', 'today', 'last31'] },
-    accounts: { count: 3, names: [] },
+    accounts: { count: 2, names: [] },
     budgets: { count: 3, ids: [] },
+    bills: { count: 4 },
     last7: { show: 'expense' }
   },
 
   order() {
     const saved = Prefs.get('overview.order', []);
     const keys = this.SECTIONS.map(s => s[0]);
-    return [...saved.filter(k => keys.includes(k)), ...keys.filter(k => !saved.includes(k))];
+    const order = saved.filter(k => keys.includes(k));
+    // A card added later goes right after the card that precedes it in the default layout
+    keys.forEach((k, i) => {
+      if (order.includes(k)) return;
+      const prev = order.indexOf(keys[i - 1]);
+      order.splice(prev + 1, 0, k);
+    });
+    return order;
   },
 
   title(key) {
@@ -133,6 +142,8 @@ window.OverviewCfg = {
         .map(b => [b.id, b.category === '_all_categories_' ? 'All categories' : b.name]);
       body = countRow('ovb', [1, 2, 3, 4, 5, 6, 7, 8, 9], c.count, 9) +
         `<div class="space-y-3">${this._slotRows('ovb', 9, c.count, () => [['', 'No budget selected'], ...budgets], c.ids)}</div>`;
+    } else if (key === 'bills') {
+      body = countRow('ovbl', [1, 2, 3, 4, 5, 6, 7, 8, 9], this.cfg('bills').count, 0);
     } else if (key === 'last7') {
       body = `<p class="text-lg text-slate-800 mb-2">Displayed transactions:</p>${this._select('ovc-show', this.CHART_MODES, this.cfg('last7').show)}`;
     }
@@ -169,6 +180,7 @@ window.OverviewCfg = {
     if (key === 'summary') cfg = { count: Number(val('ovs-count')), slots: list('ovs', 6) };
     else if (key === 'accounts') cfg = { count: Number(val('ova-count')), names: list('ova', 9) };
     else if (key === 'budgets') cfg = { count: Number(val('ovb-count')), ids: list('ovb', 9) };
+    else if (key === 'bills') cfg = { count: Number(val('ovbl-count')) };
     else cfg = { show: val('ovc-show') };
     Prefs.set(`overview.cfg.${key}`, cfg);
     this.closeEdit();

@@ -10,18 +10,26 @@ const BillsPage = {
     PERIODS: [['once', 'Once'], ['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']],
     SETUP_HINT: 'ยังไม่มีตาราง bill_reminder ใน Supabase: รันไฟล์ supabase/schema_p6.sql ใน SQL Editor ก่อน',
 
-    async render(userId) {
-        this.userId = userId;
+    // Bills and card dues as plain data; the Overview card uses it without touching the page state
+    async _collect(userId) {
         const [{ rows: bills, error }, cards, categories, accounts] = await Promise.all([
             DB.getBills(), DB.getCreditCards(userId), DB.getCategories(userId), DB.getAccounts(userId)
         ]);
-        this.bills = bills;
-        this.cards = cards;
-        this.categories = categories;
-        this.today = TransactionsPage._today();
-        this.names = accounts.filter(a => a.use_account === undefined || a.use_account > 0).map(a => a.name)
+        const today = TransactionsPage._today();
+        const names = accounts.filter(a => a.use_account === undefined || a.use_account > 0).map(a => a.name)
             .filter(Boolean).sort((a, b) => a.localeCompare(b, 'th', { numeric: true, sensitivity: 'base' }));
-        this.rows = [...bills.map(b => this._billRow(b)), ...this._cardRows(cards)];
+        const rows = [...bills.map(b => this._billRow(b)), ...this._cardRows(cards, today)];
+        return { bills, cards, categories, names, today, rows, error };
+    },
+
+    async snapshot() {
+        const { rows, today } = await this._collect('local');
+        return { today, rows: rows.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)) };
+    },
+
+    async render(userId) {
+        const { error, ...state } = await this._collect(userId);
+        Object.assign(this, state, { userId });
         const groups = BillRules.group(this.rows, this.today);
 
         return `
@@ -69,13 +77,14 @@ const BillsPage = {
     },
 
     // Only cards that owe money and whose payment day is set; a transfer to the card shortly before the due date settles it
-    _cardRows(cards) {
+    _cardRows(cards, today) {
         const rows = [];
         for (const card of cards) {
-            const probe = BillRules.cardDueDates(card.due_date, this.today);
+            if (card.use_account !== 1) continue;   // hidden cards (use_account 2) are not reminded
+            const probe = BillRules.cardDueDates(card.due_date, today);
             if (!probe) continue;
             const payments = DB.getCardPaymentDates(card.bank_name, BillRules.addDays(probe.prev, -BillRules.PAID_GRACE_DAYS));
-            const date = BillRules.cardReminderDate(card.due_date, this.today, card.outstanding_balance, payments);
+            const date = BillRules.cardReminderDate(card.due_date, today, card.outstanding_balance, payments);
             if (!date) continue;
             rows.push({ source: 'card', id: card.id, kind: 'card', name: card.bank_name, date, signed: 0, amount: 0, direction: 'expense',
                         repeat: '1M', sub: 'ยอดแล้วแต่เดือน' });
@@ -106,12 +115,20 @@ const BillsPage = {
         ${group.items.map(r => this._row(r)).join('')}`;
     },
 
+    whenLabel(r, today = this.today) {
+        const left = BillRules.daysBetween(today, r.date);
+        return left === 0 ? 'วันนี้' : left > 0 ? `อีก ${left} วัน` : `เลย ${-left} วัน`;
+    },
+
+    amountText(r) {
+        return r.amount > 0 ? `${r.direction === 'income' ? '+' : ''}${this._money(r.amount)}` : '';
+    },
+
     _row(r) {
         const i = this.rows.indexOf(r);
         const late = r.date < this.today;
-        const left = BillRules.daysBetween(this.today, r.date);
-        const when = left === 0 ? 'วันนี้' : left > 0 ? `อีก ${left} วัน` : `เลย ${-left} วัน`;
-        const amount = r.amount > 0 ? `${r.direction === 'income' ? '+' : ''}${this._money(r.amount)}` : '';
+        const when = this.whenLabel(r);
+        const amount = this.amountText(r);
         return `
         <div onclick="BillsPage.openOptions(${i})" class="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-slate-50 border-b border-slate-100">
           ${this._iconFor(r)}
@@ -243,10 +260,12 @@ const BillsPage = {
         if (!rows.length) return Toast.show('ไม่ได้เลือกรายการใดเลย', 'warning');
         const btn = document.getElementById('imp-save');
         btn.disabled = true;
-        const { error } = await DB.addBills(rows);
-        if (error) {
+        try {
+            const { error } = await DB.addBills(rows);
+            if (error) throw error;
+        } catch (err) {
             btn.disabled = false;
-            return Toast.show('นำเข้าไม่สำเร็จ: ' + error.message, 'error');
+            return Toast.show('นำเข้าไม่สำเร็จ: ' + (err.message || err), 'error');
         }
         Toast.show(`นำเข้า ${rows.length} รายการแล้ว`, 'success');
         this.closeOverlay();

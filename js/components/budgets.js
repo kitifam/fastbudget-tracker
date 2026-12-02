@@ -294,7 +294,7 @@ const BudgetsPage = {
         </div>`;
     },
 
-    _renderBudgetRow(b, index, today, onclick = `BudgetsPage.openBudgetOptions(${index})`) {
+    _renderBudgetRow(b, index, today, onclick = `BudgetsPage.openBudgetOptions(${index})`, showResidual = true) {
       const limit = b.limit;
       const pct = limit > 0 ? Math.round((b.spent / limit) * 100) : 0;
       const tone = pct > 100 ? { bar: '#f44336', text: 'text-[#e53935]' }
@@ -327,8 +327,8 @@ const BudgetsPage = {
                 <span class="text-center ${pct >= 90 ? tone.text : 'text-slate-700'}">${money(b.spent)}</span>
                 <span class="text-right text-slate-700">${money(limit)}</span>
               </div>
-              <p class="mt-1 text-sm sm:text-base text-slate-700">Residual amount: <b>${money(Math.max(residual, 0))}</b>
-                ${residual < 0 ? `<b class="text-[#e53935] ml-1">(${money(residual)})</b>` : ''}</p>
+              ${showResidual ? `<p class="mt-1 text-sm sm:text-base text-slate-700">Residual amount: <b>${money(Math.max(residual, 0))}</b>
+                ${residual < 0 ? `<b class="text-[#e53935] ml-1">(${money(residual)})</b>` : ''}</p>` : ''}
             </div>
           </div>
         </button>`;

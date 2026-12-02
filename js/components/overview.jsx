@@ -794,6 +794,14 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     });
   }, [recentRows, JSON.stringify(accountsCfg)]);
 
+  const billsCfg = window.OverviewCfg.cfg('bills');
+  const [bills, setBills] = useState({ rows: [], today: '' });
+  useEffect(() => {
+    let live = true;
+    BillsPage.snapshot().then(data => { if (live) setBills(data); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+
   const budgetHtml = useMemo(() => {
     const today = new Date();
     const isCurrent = today.getFullYear() === ay && today.getMonth() === am - 1;
@@ -804,7 +812,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       const idx = chosen[i] >= 0 ? chosen[i] : rows.findIndex((b, j) => !chosen.includes(j) && !picked.includes(j));
       if (idx >= 0) picked.push(idx);
     }
-    return picked.map(i => BudgetsPage._renderBudgetRow(rows[i], i, isCurrent ? today : null, "navigate('budgets')"))
+    return picked.map(i => BudgetsPage._renderBudgetRow(rows[i], i, isCurrent ? today : null, "navigate('budgets')", false))
       .join('<div class="mx-1 border-t border-slate-200"></div>');
   }, [recentRows, anchorStr, JSON.stringify(budgetsCfg)]);
 
@@ -989,6 +997,22 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
         {budgetHtml
           ? <div className="-mx-4" dangerouslySetInnerHTML={{ __html: budgetHtml }} />
           : <p className="text-center text-slate-400 py-6">ยังไม่มีงบประมาณ</p>}
+      </div>
+
+      <div onClick={() => navigate('bills')} title="ดู Bills ทั้งหมด" style={bills.rows.length ? sectionStyle('bills') : { display: 'none' }}
+           className={`${appCard} cursor-pointer hover:shadow-md transition-shadow`}>
+        <CardHeader title="Upcoming bills" cardKey="bills" />
+        {bills.rows.length === 0
+          ? <p className="text-center text-slate-400 py-6">ไม่มีรายการเตือน</p>
+          : bills.rows.slice(0, billsCfg.count).map(r => (
+            <div key={`${r.source}-${r.id}`} className="flex items-center justify-between gap-3 py-2 border-t border-slate-200 first:border-0">
+              <div className="min-w-0">
+                <p className="text-lg text-slate-800 truncate">{r.name}</p>
+                <p className={`text-sm ${r.date < bills.today ? 'text-red-600' : 'text-slate-500'}`}>{r.date.replace(/-/g, '/')} · {BillsPage.whenLabel(r, bills.today)}</p>
+              </div>
+              <p className={`text-lg shrink-0 ${r.direction === 'income' ? 'text-green-700' : 'text-slate-800'}`}>{BillsPage.amountText(r) || <span className="text-sm text-slate-500">{r.sub}</span>}</p>
+            </div>
+          ))}
       </div>
 
       {/* CHARTS ROW 1: Efficiency & Trend */}
