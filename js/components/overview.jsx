@@ -49,8 +49,12 @@ const summaryTotals = ({ title, from, to }) => {
 
 const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allCategories }) => {
   const [transactions, setTransactions] = useState(initialTransactions);
-  const [viewMode, setViewMode] = useState('monthly'); // 'weekly', 'monthly', 'yearly'
-  const [selectedDate, setSelectedDate] = useState(new Date());
+  const savedView = useMemo(() => window.OverviewPage.takeSavedView(), []);
+  const [viewMode, setViewMode] = useState(savedView?.viewMode || 'monthly'); // 'weekly', 'monthly', 'yearly'
+  const [selectedDate, setSelectedDate] = useState(savedView ? new Date(savedView.selectedDate) : new Date());
+  useEffect(() => {
+    window.OverviewPage.savedView = { viewMode, selectedDate: selectedDate.getTime(), scroll: 0 };
+  }, [viewMode, selectedDate]);
   const [currentMetric, setCurrentMetric] = useState('Net'); // Default to 'Net'
   const [drillDown, setDrillDown] = useState({ category: null, account: null, date: null, type: null });
 
@@ -395,13 +399,14 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     if (window.lucide) lucide.createIcons();
   }, [recentRows]);
   useEffect(() => {
-    const [y, m] = anchorStr.split('-').map(Number);
-    const from = toLocalDateStr(new Date(y, m - 2, 1));
+    // The Expenses chart shows 7 days, the weeks of the month, or 6 months depending on the view
+    const [y, m, d] = anchorStr.split('-').map(Number);
+    const fromDate = viewMode === 'yearly' ? new Date(y, m - 6, 1) : viewMode === 'monthly' ? new Date(y, m - 1, 1) : new Date(y, m - 1, d - 6);
     let cancelled = false;
-    DB.getTransactions(userId, { dateFrom: from, dateTo: anchorStr, sortBy: 'date', limit: 100000 })
+    DB.getTransactions(userId, { dateFrom: toLocalDateStr(fromDate), dateTo: anchorStr, sortBy: 'date', limit: 100000 })
       .then(res => { if (!cancelled) setRecentRows(res.data || []); });
     return () => { cancelled = true; };
-  }, [anchorStr, userId]);
+  }, [anchorStr, userId, viewMode]);
 
   const recentSummary = useMemo(() => {
     const rows = OVERVIEW_TX_RULES.filterVisible(recentRows, showTransfers);
@@ -428,6 +433,32 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     }
     return { months, days };
   }, [recentRows, showTransfers, anchorStr]);
+
+  // Bars of the Expenses chart: last 7 days (weekly), weeks of the selected month (monthly), last 6 months (yearly)
+  const chartBars = useMemo(() => {
+    const rows = OVERVIEW_TX_RULES.filterVisible(recentRows, showTransfers);
+    const sum = (from, to, type) => rows
+      .filter(t => t.type === type && String(t.date) >= from && String(t.date) <= to)
+      .reduce((total, t) => total + Math.abs(parseFloat(t.amount)), 0);
+    const bar = (label, from, to) => ({ label, from, value: sum(from, to, 'expense'), income: sum(from, to, 'income') });
+    const [y, m] = anchorStr.split('-').map(Number);
+    const pad = n => String(n).padStart(2, '0');
+    if (viewMode === 'yearly') {
+      return Array.from({ length: 6 }, (_, i) => {
+        const first = new Date(y, m - 6 + i, 1);
+        const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+        return bar(first.toLocaleString('en-US', { month: 'short' }), toLocalDateStr(first), toLocalDateStr(last));
+      });
+    }
+    if (viewMode === 'monthly') {
+      const days = new Date(y, m, 0).getDate();
+      return Array.from({ length: Math.ceil(days / 7) }, (_, i) => {
+        const a = i * 7 + 1, b = Math.min(a + 6, days);
+        return bar(`${a}-${b}`, `${y}-${pad(m)}-${pad(a)}`, `${y}-${pad(m)}-${pad(b)}`);
+      });
+    }
+    return recentSummary.days.map(day => ({ ...day, from: day.key }));
+  }, [recentRows, showTransfers, anchorStr, viewMode, recentSummary]);
 
   // Efficiency & Volume Data
   const efficiencyData = useMemo(() => {
@@ -679,7 +710,12 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
   const hideSection = key => !!window.Prefs?.get(`overview.hide.${key}`, false);
 
+  const rememberScroll = () => {
+    if (window.OverviewPage.savedView) window.OverviewPage.savedView.scroll = window.scrollY;
+  };
+
   const openTransactionsFromCard = () => {
+    rememberScroll();
     if (window.TransactionsPage) {
       const [y, m, d] = anchorStr.split('-').map(Number);
       window.TransactionsPage.resetContextFilters({ period: 'years', selectedYear: y, selectedMonth: m - 1, selectedDay: d });
@@ -786,7 +822,22 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     </div>
   );
 
-  const chartTitle = { expense: 'Expenses', income: 'Income', both: 'Income and expenses' }[chartMode] + ' - Last 7 days';
+  // Clicking a bar opens Transactions for that day / week of the month / month; Prev and Next there move to the next group
+  const openBarTransactions = (bar, index, event) => {
+    event?.stopPropagation?.();
+    if (!bar?.from || !window.TransactionsPage) return;
+    rememberScroll();
+    const [y, m, d] = bar.from.split('-').map(Number);
+    const period = viewMode === 'yearly' ? 'months' : viewMode === 'monthly' ? 'weeks' : 'days';
+    window.TransactionsPage.resetContextFilters({
+      period, selectedYear: y, selectedMonth: m - 1, selectedDay: d,
+      types: { income: chartMode !== 'expense', expense: chartMode !== 'income', transfer: false }
+    });
+    navigate('transactions');
+  };
+
+  const chartSpan = viewMode === 'yearly' ? 'Last 6 Months' : viewMode === 'monthly' ? `Last ${chartBars.length} Weeks` : 'Last 7 days';
+  const chartTitle = { expense: 'Expenses', income: 'Income', both: 'Income and expenses' }[chartMode] + ' - ' + chartSpan;
 
   return (
     <div className="relative flex flex-col gap-6 max-w-[1400px] mx-auto p-2 sm:p-4 rounded-3xl min-h-[600px]" style={{ background: 'linear-gradient(180deg, #2196f3 0px, #64b5f6 160px, #e3f2fd 380px, #f8fafc 560px)' }}>
@@ -916,15 +967,15 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
         <CardHeader title={chartTitle} cardKey="last7" />
         <div className="h-44">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={recentSummary.days} margin={{ top: 20, right: 4, left: 4, bottom: 0 }}>
+            <BarChart data={chartBars} margin={{ top: 20, right: 4, left: 4, bottom: 0 }}>
               <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: '#334155' }} tick={{ fontSize: 10, fill: '#334155' }} interval={0} />
               <Tooltip formatter={(v) => money2(v)} cursor={{ fill: '#f1f5f9' }} />
               {chartMode !== 'income' && (
-                <Bar dataKey="value" name="Expenses" fill="#f44336" radius={[8, 8, 0, 0]} isAnimationActive={false}
+                <Bar dataKey="value" name="Expenses" fill="#f44336" radius={[8, 8, 0, 0]} isAnimationActive={false} cursor="pointer" onClick={openBarTransactions}
                      label={{ position: 'top', fontSize: 10, fill: '#334155', formatter: (v) => money2(v) }} />
               )}
               {chartMode !== 'expense' && (
-                <Bar dataKey="income" name="Income" fill="#4caf50" radius={[8, 8, 0, 0]} isAnimationActive={false}
+                <Bar dataKey="income" name="Income" fill="#4caf50" radius={[8, 8, 0, 0]} isAnimationActive={false} cursor="pointer" onClick={openBarTransactions}
                      label={chartMode === 'income' ? { position: 'top', fontSize: 10, fill: '#334155', formatter: (v) => money2(v) } : false} />
               )}
             </BarChart>
@@ -936,7 +987,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
            className={`${appCard} cursor-pointer hover:shadow-md transition-shadow`}>
         <CardHeader title="Budgets" cardKey="budgets" />
         {budgetHtml
-          ? <div dangerouslySetInnerHTML={{ __html: budgetHtml }} />
+          ? <div className="-mx-4" dangerouslySetInnerHTML={{ __html: budgetHtml }} />
           : <p className="text-center text-slate-400 py-6">ยังไม่มีงบประมาณ</p>}
       </div>
 
@@ -1349,6 +1400,15 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 // Expose vanilla interface
 window.OverviewPage = {
   _cachedData: null,
+  savedView: null,
+  restoreView: false,
+
+  // The view (period, mode, scroll) Overview had when the user left it; only handed back once, after Back from Transactions
+  takeSavedView() {
+    const view = this.restoreView ? this.savedView : null;
+    this.restoreView = false;
+    return view;
+  },
   async init(container, userId) {
     container.innerHTML = `
       <div id="overview-loading" class="flex flex-col items-center justify-center min-h-[60vh] text-slate-500">
@@ -1405,10 +1465,12 @@ window.OverviewPage = {
       if (loadingEl) loadingEl.remove();
       if (rootElement) rootElement.classList.remove('hidden');
 
+      const scroll = this.restoreView ? this.savedView?.scroll : 0;
       const root = ReactDOM.createRoot(rootElement);
       root.render(<OverviewDashboard userId={userId} initialTransactions={transactions} allAccounts={accounts} allCategories={categories} />);
 
       setTimeout(() => { if (window.lucide) lucide.createIcons(); }, 100);
+      if (scroll) [400, 1200].forEach(ms => setTimeout(() => window.scrollTo(0, scroll), ms));
     } catch (e) {
       console.error(e);
       container.innerHTML = `<div class="p-8 text-center text-red-500">Error loading Overview: ${e.message}</div>`;

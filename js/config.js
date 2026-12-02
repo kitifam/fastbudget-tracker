@@ -97,6 +97,9 @@ window.AccountPrefs = {
   }
 };
 
+// /api/* only exists on Vercel; when testing on localhost use the deployed one
+window.apiBase = () => ['127.0.0.1', 'localhost'].includes(location.hostname) ? 'https://fastbudget-tracker.vercel.app' : '';
+
 // Cards use white text; yellow cards (Krungsri, gold) use the brown of the BAY logo because white does not read on yellow
 window.cardTone = function (hex) {
   const m = /^#?([0-9a-f]{6})/i.exec(hex || '');

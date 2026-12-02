@@ -1,4 +1,13 @@
 {
   "cleanUrls": false,
-  "trailingSlash": false
+  "trailingSlash": false,
+  "functions": {
+    "api/backup.js": {
+      "maxDuration": 60,
+      "includeFiles": "{js/fb-backup.js,node_modules/sql.js/dist/**}"
+    }
+  },
+  "crons": [
+    { "path": "/api/backup", "schedule": "30 16 * * *" }
+  ]
 }

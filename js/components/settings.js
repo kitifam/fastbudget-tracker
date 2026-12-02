@@ -55,7 +55,7 @@ const SettingsPage = {
 
   async render() {
     if (!window.sqliteDB && this.view === 'accounts') this.view = 'main';
-    if (this.view === 'backup') setTimeout(() => this.loadBackups(), 0);
+    if (this.view === 'backup') setTimeout(() => { this.loadBackups(); this.loadGfs(); }, 0);
     const titles = { main: 'Settings', backup: 'Backup', accounts: 'Accounts & credit cards' };
     const sub = this.view !== 'main';
     const body = this.view === 'backup' ? this._renderBackup()
@@ -91,6 +91,14 @@ const SettingsPage = {
       ${this._group('General settings',
         this._row('cloud-upload', 'Backup', backupSub, "SettingsPage.go('backup')") +
         (window.sqliteDB ? this._row('landmark', 'Accounts & credit cards', 'เพิ่มบัญชี/บัตร และเปิดใช้บัญชีที่ปิด (Archive) แล้ว', "SettingsPage.go('accounts')") : ''))}
+      ${session ? this._group('Danger zone', `
+        <button onclick="SettingsPage.askClearAll()" class="w-full flex items-center gap-5 px-5 py-4 text-left hover:bg-red-50">
+          <i data-lucide="trash-2" class="w-7 h-7 text-red-600 shrink-0"></i>
+          <span class="flex-1 min-w-0">
+            <span class="block text-xl text-red-600">Clear all data</span>
+            <span class="block text-base text-slate-500">ลบข้อมูลออนไลน์ทั้งหมดใน Supabase (ต้องใส่รหัสผ่าน)</span>
+          </span>
+        </button>`) : ''}
       ${this._group('Other', `
         <div class="flex items-center gap-5 px-5 py-4">
           <i data-lucide="info" class="w-7 h-7 text-slate-800 shrink-0"></i>
@@ -138,6 +146,14 @@ const SettingsPage = {
         ${this.dataSummary()}
       </div>
       <div class="bg-white rounded-3xl shadow-sm p-5">
+        <div class="flex items-center justify-between gap-3">
+          <p class="font-bold text-lg text-slate-800">GFS automatic backup</p>
+          <button id="gfs-run" onclick="SettingsPage.backupNow()" class="px-4 py-2 rounded-full text-xs font-bold tracking-widest text-white bg-slate-800 hover:bg-slate-900 shrink-0">BACKUP NOW</button>
+        </div>
+        <p class="text-sm text-slate-500 mt-1 mb-3">สำรองข้อมูลทั้งหมดอัตโนมัติทุกคืนเวลา 23:30 · <b>Daily</b> เก็บ 7 ชุดล่าสุดที่สำรองสำเร็จ · <b>Weekly</b> (วันอาทิตย์) เก็บ 4 ชุด · <b>Monthly</b> (วันสิ้นเดือน) เก็บ 12 ชุด · ส่ง Weekly และ Monthly ไปที่อีเมล ${this.BACKUP_EMAIL} · ไฟล์เดียวเป็นได้หลายสถานะโดยไม่สำรองซ้ำ</p>
+        <div id="settings-gfs" class="divide-y divide-slate-100"><p class="text-sm text-slate-400 py-2">กำลังโหลดรายการ...</p></div>
+      </div>
+      <div class="bg-white rounded-3xl shadow-sm p-5">
         <p class="font-bold text-lg text-slate-800">Automatic backups</p>
         <p class="text-sm text-slate-500 mb-3">ก่อน Import ทุกครั้ง ระบบจะเก็บข้อมูลออนไลน์เดิมเป็นไฟล์ .bak ไว้ใน Supabase Storage (ใช้ได้จากทุกเครื่อง) ดาวน์โหลดไป Restore ในแอป หรือกู้คืนกลับขึ้นออนไลน์ได้</p>
         <div id="settings-backups" class="divide-y divide-slate-100"><p class="text-sm text-slate-400 py-2">กำลังโหลดรายการ...</p></div>
@@ -167,6 +183,113 @@ const SettingsPage = {
       if (window.lucide) lucide.createIcons();
     } catch (err) {
       box.innerHTML = `<p class="text-sm text-red-500 py-2">โหลดรายการไม่สำเร็จ: ${this.esc(err.message)}</p>`;
+    }
+  },
+
+  // ===== GFS backups (written nightly by /api/backup) =====
+
+  BACKUP_EMAIL: 'kitifam.yt@gmail.com',
+  GFS_TAGS: { daily: ['Daily', 'bg-sky-50 text-sky-600'], weekly: ['Weekly', 'bg-violet-50 text-violet-600'], monthly: ['Monthly', 'bg-amber-50 text-amber-700'] },
+
+  async loadGfs() {
+    const box = document.getElementById('settings-gfs');
+    if (!box) return;
+    try {
+      const uid = (await Auth.getOnlineSession())?.user?.id;
+      if (!uid || !window.sb) { box.innerHTML = '<p class="text-sm text-slate-400 py-2">ต้องเข้าสู่ระบบก่อน</p>'; return; }
+      const { data } = await window.sb.storage.from(FbSync.BUCKET).download(`${uid}/gfs/index.json`);
+      const entries = data ? JSON.parse(await data.text()) : [];
+      this._gfs = entries.map(e => ({ ...e, path: `${uid}/gfs/${e.file}` }));
+      box.innerHTML = entries.length ? this._gfs.map((e, i) => `
+        <div class="flex items-center gap-3 py-3">
+          <i data-lucide="database-backup" class="w-6 h-6 text-slate-500 shrink-0"></i>
+          <span class="flex-1 min-w-0">
+            <span class="block text-sm text-slate-800">${new Date(e.date + 'T00:00:00').toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+              <span class="text-xs text-slate-400">· ${((e.size || 0) / 1048576).toFixed(1)} MB</span></span>
+            <span class="flex flex-wrap gap-1 mt-1">${e.tags.map(t => `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${this.GFS_TAGS[t][1]}">${this.GFS_TAGS[t][0]}${(t === 'weekly' || t === 'monthly') && e.emailed?.[t] ? ' ✉' : ''}</span>`).join('')}</span>
+          </span>
+          <button onclick="SettingsPage.downloadGfs(${i})" class="px-3 py-1.5 rounded-full text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100">Download</button>
+          <button onclick="SettingsPage.restoreGfs(${i})" class="px-3 py-1.5 rounded-full text-xs font-medium text-amber-700 bg-amber-50 hover:bg-amber-100">Restore</button>
+        </div>`).join('') : '<p class="text-sm text-slate-400 py-2">ยังไม่มีชุดสำรอง (ระบบจะสำรองครั้งแรกคืนนี้ หรือกด BACKUP NOW)</p>';
+      if (window.lucide) lucide.createIcons();
+    } catch (err) {
+      box.innerHTML = `<p class="text-sm text-red-500 py-2">โหลดรายการไม่สำเร็จ: ${this.esc(err.message)}</p>`;
+    }
+  },
+
+  async backupNow() {
+    const btn = document.getElementById('gfs-run');
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'กำลังสำรอง...';
+    try {
+      const session = await Auth.getOnlineSession();
+      const res = await fetch(`${apiBase()}/api/backup?force=1`, { method: 'POST', headers: { Authorization: `Bearer ${session.access_token}` } });
+      const json = await res.json().catch(() => ({}));
+      const result = json.results?.[0];
+      if (!res.ok || result?.error) throw new Error(json.error || result?.error || `HTTP ${res.status}`);
+      Toast.show(`สำรองข้อมูลแล้ว ${result.file}`, 'success');
+      await this.loadGfs();
+    } catch (err) {
+      Toast.show('สำรองไม่สำเร็จ: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  },
+
+  async _pathBytes(path) {
+    const { data, error } = await window.sb.storage.from(FbSync.BUCKET).download(path);
+    if (error) throw error;
+    return new Uint8Array(await data.arrayBuffer());
+  },
+
+  async downloadGfs(i) {
+    try {
+      FbBackup.download(await this._pathBytes(this._gfs[i].path), this._gfs[i].file);
+    } catch (err) {
+      Toast.show('ดาวน์โหลดไม่สำเร็จ: ' + err.message, 'error');
+    }
+  },
+
+  async restoreGfs(i) {
+    try {
+      this.askImport(new File([await this._pathBytes(this._gfs[i].path)], this._gfs[i].file));
+      document.getElementById('settings-import-confirm')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    } catch (err) {
+      Toast.show('โหลดไฟล์สำรองไม่สำเร็จ: ' + err.message, 'error');
+    }
+  },
+
+  // ===== Clear all data =====
+
+  // Only a guard against a wrong tap: the password is checked in the browser, so it is not real access control
+  CLEAR_PASSWORD: 'Audit#123',
+
+  askClearAll() {
+    this.modalShell('Clear all data', `
+      <p class="text-sm text-slate-600">ลบข้อมูลออนไลน์ทั้งหมดใน Supabase (รายการ บัญชี บัตร งบ ฯลฯ) ระบบจะสำรองข้อมูลปัจจุบันไว้ใน Storage ก่อน หลังลบต้อง Import หรือ Restore ไฟล์ .bak ใหม่</p>
+      ${this.field('รหัสผ่าน', '<input id="f-clear-pw" type="password" autocomplete="off" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-200">')}`,
+      `<button onclick="SettingsPage.closeForm()" class="flex-1 py-2.5 rounded-lg text-sm font-medium border border-slate-200 text-slate-600 hover:bg-slate-50">ยกเลิก</button>
+       <button id="f-clear-btn" onclick="SettingsPage.confirmClearAll()" class="flex-1 py-2.5 rounded-lg text-sm font-medium bg-red-600 hover:bg-red-700 text-white">ลบข้อมูลทั้งหมด</button>`);
+    document.getElementById('f-clear-pw')?.focus();
+  },
+
+  async confirmClearAll() {
+    if (this.value('f-clear-pw') !== this.CLEAR_PASSWORD) return Toast.show('รหัสผ่านไม่ถูกต้อง', 'error');
+    if (!confirm('ยืนยันลบข้อมูลทั้งหมดใน Supabase?\nระบบจะสำรองข้อมูลไว้ใน Storage ก่อนลบ')) return;
+    const btn = document.getElementById('f-clear-btn');
+    btn.disabled = true;
+    try {
+      const { backupPath } = await FbSync.clearAll(await getSqlJs(), text => { btn.textContent = text; });
+      this.closeForm();
+      Toast.show(backupPath ? 'ลบข้อมูลแล้ว (สำรองไว้ที่ ' + backupPath.split('/').pop() + ')' : 'ลบข้อมูลแล้ว', 'success');
+      setTimeout(() => location.reload(), 1200);
+    } catch (err) {
+      console.error('Clear all error:', err);
+      btn.disabled = false;
+      btn.textContent = 'ลบข้อมูลทั้งหมด';
+      Toast.show('ลบไม่สำเร็จ: ' + err.message, 'error');
     }
   },
 

@@ -211,10 +211,18 @@ window.TransactionsPage = {
         return new Date(f.selectedYear, f.selectedMonth, f.selectedDay || 1);
     },
 
+    // A "week" is a block of 7 days counted from the 1st of the month (1-7, 8-14, ...), the last one ends with the month
+    _weekDays() {
+        const d = this._anchor();
+        const a = Math.floor((d.getDate() - 1) / 7) * 7 + 1;
+        return [a, Math.min(a + 6, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())];
+    },
+
     _periodRange() {
         const d = this._anchor();
         const y = d.getFullYear(), m = d.getMonth();
         if (this.filters.period === 'days') return [d, d];
+        if (this.filters.period === 'weeks') { const [a, b] = this._weekDays(); return [new Date(y, m, a), new Date(y, m, b)]; }
         if (this.filters.period === 'months') return [new Date(y, m, 1), new Date(y, m + 1, 0)];
         return [new Date(y, 0, 1), new Date(y, 11, 31)];
     },
@@ -222,6 +230,7 @@ window.TransactionsPage = {
     _periodLabel() {
         const d = this._anchor();
         if (this.filters.period === 'days') return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+        if (this.filters.period === 'weeks') { const [a, b] = this._weekDays(); return `${d.toLocaleDateString('en-US', { month: 'long' })} ${a}-${b}, ${d.getFullYear()}`; }
         if (this.filters.period === 'months') return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
         return String(d.getFullYear());
     },
@@ -283,6 +292,8 @@ window.TransactionsPage = {
     goBack() {
         const page = this.previousPage || 'dashboard';
         this.previousPage = null;
+        // Coming back to Overview keeps the period, view mode and scroll position it had
+        if (page === 'overview' || page === 'dashboard') window.OverviewPage.restoreView = true;
         navigate(page);
     },
 
@@ -319,13 +330,29 @@ window.TransactionsPage = {
     },
 
     changePeriod(offset) {
-        const d = this._anchor();
-        if (this.filters.period === 'days') d.setDate(d.getDate() + offset);
+        let d = this._anchor();
+        if (this.filters.period === 'weeks') {
+            const [a, b] = this._weekDays();
+            const y = d.getFullYear(), m = d.getMonth();
+            if (offset > 0) d = b >= new Date(y, m + 1, 0).getDate() ? new Date(y, m + 1, 1) : new Date(y, m, a + 7);
+            else if (a > 1) d = new Date(y, m, a - 7);
+            else { const last = new Date(y, m, 0); d = new Date(last.getFullYear(), last.getMonth(), Math.floor((last.getDate() - 1) / 7) * 7 + 1); }
+        }
+        else if (this.filters.period === 'days') d.setDate(d.getDate() + offset);
         else if (this.filters.period === 'months') d.setMonth(d.getMonth() + offset, 1);
         else d.setFullYear(d.getFullYear() + offset, d.getMonth(), 1);
         this.filters.selectedYear = d.getFullYear();
         this.filters.selectedMonth = d.getMonth();
         this.filters.selectedDay = d.getDate();
+        this.refresh();
+    },
+
+    // Date -> value, smallest first -> value, largest first -> date
+    cycleSort() {
+        const f = this.filters;
+        if (f.sortBy !== 'amount') { f.sortBy = 'amount'; f.ascending = true; }
+        else if (f.ascending) f.ascending = false;
+        else { f.sortBy = 'date'; f.ascending = false; }
         this.refresh();
     },
 
@@ -400,6 +427,8 @@ window.TransactionsPage = {
         });
 
         this.transactions = (data || []).filter(tx => this._passesFilters(tx));
+        // Sort by value counts the sign (income +, expense -), so income and expenses mix in one list
+        if (f.sortBy === 'amount') this.transactions.sort((a, b) => (this._signed(a) - this._signed(b)) * (f.ascending ? 1 : -1));
         this.totalCount = this.transactions.length;
     },
 
@@ -432,7 +461,7 @@ window.TransactionsPage = {
                 : `<div class="p-12 text-center text-slate-400 text-sm">ไม่พบรายการ</div>`);
         }
 
-        const byDay = f.period === 'months' || f.period === 'days';
+        const byDay = f.period === 'months' || f.period === 'days' || f.period === 'weeks';
         const keyOf = tx => byDay ? tx.date.substring(0, 10) : tx.date.substring(0, 7);
         const groups = {};
         txs.forEach(tx => (groups[keyOf(tx)] = groups[keyOf(tx)] || []).push(tx));
@@ -565,7 +594,7 @@ window.TransactionsPage = {
         this._dialog('tx-filter-dialog', 'Filter', `
           <div class="grid grid-cols-2 items-center gap-4">
             <label class="text-lg text-slate-800">Period:</label>
-            <select id="flt-period" class="${sel}">${opt('days', 'Days', f.period)}${opt('months', 'Months', f.period)}${opt('years', 'Years', f.period)}</select>
+            <select id="flt-period" class="${sel}">${opt('days', 'Days', f.period)}${opt('weeks', 'Weeks', f.period)}${opt('months', 'Months', f.period)}${opt('years', 'Years', f.period)}</select>
           </div>
           <div class="flex justify-center gap-3 my-5">${this._chip('flt-checked', 'Checked', f.showChecked)}${this._chip('flt-unchecked', 'Not checked', f.showUnchecked)}</div>
           <div class="grid grid-cols-2 items-center gap-4">
@@ -1473,7 +1502,11 @@ window.TransactionsPage = {
         const f = this.filters;
         const filtered = f.period !== 'years' || f.sortBy !== 'date' || f.ascending || !f.showChecked || !f.showUnchecked
             || !f.types.income || !f.types.expense || f.types.transfer;
+        const byValue = f.sortBy === 'amount';
+        const sortIcon = byValue ? (f.ascending ? 'arrow-up-narrow-wide' : 'arrow-down-wide-narrow') : 'calendar-days';
+        const sortLabel = byValue ? (f.ascending ? 'เรียงตามยอด (มี +/-): น้อยไปมาก' : 'เรียงตามยอด (มี +/-): มากไปน้อย') : 'เรียงตามวันที่';
         return btn('TransactionsPage.openSearch()', 'search', 'Search', this._hasSearch())
+            + btn('TransactionsPage.cycleSort()', sortIcon, sortLabel + ' (กดเพื่อสลับ)', byValue)
             + btn('TransactionsPage.openFilter()', 'list-filter', 'Filter', filtered)
             + btn('TransactionsPage.toggleMoreMenu()', 'more-vertical', 'More options');
     },

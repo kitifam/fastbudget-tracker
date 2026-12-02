@@ -24,7 +24,7 @@ window.OverviewCfg = {
   SECTIONS: [
     ['summary', 'Summary'],
     ['accounts', 'Accounts'],
-    ['last7', 'Chart: last 7 days'],
+    ['last7', 'Chart: Expenses'],
     ['budgets', 'Budgets'],
     ['charts1', 'Efficiency & Volume / Trend'],
     ['charts2', 'Allocation / Rankings / Weights'],

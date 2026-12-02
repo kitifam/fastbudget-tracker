@@ -193,18 +193,30 @@ const FbSync = {
   },
 
   // ---------- import ----------
-  async backupCurrent(SQL, uid, onProgress) {
+  async backupCurrent(SQL, uid, onProgress, label = 'before_import') {
     const meta = await this.getMeta();
     if (!meta || meta.status !== 'ready') return null;
     onProgress('กำลังสำรองข้อมูลออนไลน์เดิม...');
     const current = await this.load(SQL);
     const bytes = FbBackup.build(SQL, current.template, FbBackup.readAll(current.db));
     current.db.close();
-    const path = `${uid}/backups/${FbBackup.fileName().replace('FastBudget_Export_', 'before_import_')}`;
+    const path = `${uid}/backups/${FbBackup.fileName().replace('FastBudget_Export_', `${label}_`)}`;
     this.check(await window.sb.storage.from(this.BUCKET).upload(path, new Blob([bytes]), {
       contentType: 'application/octet-stream'
     }));
     return path;
+  },
+
+  // Deletes every online row of this user. The data is saved to Storage first; if that fails nothing is deleted.
+  async clearAll(SQL, onProgress = () => {}) {
+    const uid = await this.uid();
+    const backupPath = await this.backupCurrent(SQL, uid, onProgress, 'before_clear');
+    onProgress('กำลังลบข้อมูลออนไลน์...');
+    this.check(await window.sb.rpc('fb_clear_user_data'));
+    this.check(await window.sb.from('fb_meta').delete().eq('user_id', uid));
+    await window.sb.storage.from(this.BUCKET).remove([`${uid}/template.bak`]);
+    await this.cacheSet(`db:${uid}`, null);
+    return { backupPath };
   },
 
   async insertTable(table, data, onRows) {
