@@ -56,9 +56,11 @@ const SettingsPage = {
   async render() {
     if (!window.sqliteDB && this.view === 'accounts') this.view = 'main';
     if (this.view === 'backup') setTimeout(() => { this.loadBackups(); this.loadGfs(); }, 0);
-    const titles = { main: 'Settings', backup: 'Backup', accounts: 'Accounts & credit cards' };
+    if (this.view === 'notify') setTimeout(() => NotifyPage.load(), 0);
+    const titles = { main: 'Settings', backup: 'Backup', notify: 'Bill notifications', accounts: 'Accounts & credit cards' };
     const sub = this.view !== 'main';
     const body = this.view === 'backup' ? this._renderBackup()
+      : this.view === 'notify' ? '<div id="notify-body"></div>'
       : this.view === 'accounts' ? this._renderAccounts()
       : await this._renderMain();
     return `
@@ -90,6 +92,7 @@ const SettingsPage = {
         </div>`)}
       ${this._group('General settings',
         this._row('cloud-upload', 'Backup', backupSub, "SettingsPage.go('backup')") +
+        (session ? this._row('bell-ring', 'Bill notifications', 'แจ้งเตือนบิลและบัตรเครดิตที่ใกล้ครบกำหนดบนเครื่องนี้', "SettingsPage.go('notify')") : '') +
         (window.sqliteDB ? this._row('landmark', 'Accounts & credit cards', 'เพิ่มบัญชี/บัตร และเปิดใช้บัญชีที่ปิด (Archive) แล้ว', "SettingsPage.go('accounts')") : ''))}
       ${session ? this._group('Danger zone', `
         <button onclick="SettingsPage.askClearAll()" class="w-full flex items-center gap-5 px-5 py-4 text-left hover:bg-red-50">

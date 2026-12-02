@@ -1298,6 +1298,7 @@ window.TransactionsPage = {
     closeModal() {
         const modal = document.getElementById('tx-modal');
         if (modal) modal.classList.add('hidden');
+        this._afterSave = null;
     },
 
     async saveTransaction(id) {
@@ -1338,7 +1339,9 @@ window.TransactionsPage = {
             const { error } = await request;
             if (error) return Toast.show('บันทึกไม่สำเร็จ: ' + error.message, 'error');
             Toast.show(id ? 'อัปเดตรายการสำเร็จ' : 'บันทึกรายการสำเร็จ', 'success');
+            const afterSave = this._afterSave;
             this.closeModal();
+            await afterSave?.();
             await this._afterWrite();
         } catch (err) {
             console.error('Save error:', err);

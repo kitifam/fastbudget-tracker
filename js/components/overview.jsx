@@ -766,7 +766,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
   const ordOf = key => window.OverviewCfg.order().indexOf(key) + 1;
   const sectionStyle = key => ({ display: hideSection(key) ? 'none' : undefined, order: ordOf(key) });
-  const appCard = 'bg-white rounded-2xl shadow-sm border border-slate-100 p-4 animate-fade-in-up w-full max-w-3xl mx-auto';
+  const appCard = 'bg-white rounded-2xl shadow-sm border border-slate-100 p-4 animate-fade-in-up w-full max-w-3xl mx-auto lg:max-w-none lg:mx-0';
   const mdy = ms => { const d = new Date(ms); return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`; };
 
   const summaryCfg = window.OverviewCfg.cfg('summary');
@@ -840,7 +840,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   const chartTitle = { expense: 'Expenses', income: 'Income', both: 'Income and expenses' }[chartMode] + ' - ' + chartSpan;
 
   return (
-    <div className="relative flex flex-col gap-6 max-w-[1400px] mx-auto p-2 sm:p-4 rounded-3xl min-h-[600px]" style={{ background: 'linear-gradient(180deg, #2196f3 0px, #64b5f6 160px, #e3f2fd 380px, #f8fafc 560px)' }}>
+    <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-[1400px] mx-auto p-2 sm:p-4 rounded-3xl min-h-[600px]" style={{ background: 'linear-gradient(180deg, #2196f3 0px, #64b5f6 160px, #e3f2fd 380px, #f8fafc 560px)' }}>
 
       {/* Loading Toast (top-right) */}
       {isLoading && (
@@ -855,7 +855,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       )}
 
       {/* HEADER SECTION */}
-      <div className="bg-white p-4 md:p-6 rounded-3xl shadow-sm border border-purple-100 flex flex-col gap-4 md:gap-6">
+      <div className="bg-white p-4 md:p-6 rounded-3xl shadow-sm border border-purple-100 flex flex-col gap-4 md:gap-6 lg:col-span-2">
         <div className="flex items-center justify-between w-full">
           <div className="flex items-center gap-3">
             <div className="p-2.5 md:p-3 bg-purple-600 text-white rounded-2xl shadow-lg flex-shrink-0">
@@ -992,7 +992,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       </div>
 
       {/* CHARTS ROW 1: Efficiency & Trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" style={sectionStyle('charts1')}>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:col-span-2" style={sectionStyle('charts1')}>
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col h-[400px]">
           <div className="flex items-center gap-3 mb-6">
             <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl shadow-inner"><i data-lucide="scale" className="w-5 h-5"></i></div>
@@ -1096,7 +1096,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       </div>
 
       {/* CHARTS ROW 2: Allocation, Rankings, Weights */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6" style={sectionStyle('charts2')}>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:col-span-2" style={sectionStyle('charts2')}>
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-purple-50 flex flex-col h-[420px]">
           <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest mb-6 opacity-80">{currentMetric} Allocation</h4>
           <div className="flex-1 w-full h-full min-h-[320px]">
@@ -1175,7 +1175,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       </div>
 
       {/* RELATED TRANSACTIONS TABLE */}
-      <div className="bg-white p-6 rounded-3xl shadow-sm border border-purple-100 animate-fade-in" style={sectionStyle('table')}>
+      <div className="bg-white p-6 rounded-3xl shadow-sm border border-purple-100 animate-fade-in lg:col-span-2" style={sectionStyle('table')}>
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl">

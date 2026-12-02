@@ -859,6 +859,33 @@ const DB = {
   async updateSchedule(id, data) { return this._rpc('fb_save_schedule', { p: { ...data, id: Number(id) } }); },
   async deleteSchedule(id) { return this._rpc('fb_delete_schedule', { p_id: Number(id) }); },
 
+  // Bill reminders live in their own Supabase table (not in the .bak), so they go straight through the client
+  async getBills() {
+    if (!window.sb) return { rows: [], error: null };
+    const { data, error } = await window.sb.from('bill_reminder').select('*').order('next_date');
+    return { rows: data || [], error };
+  },
+  async saveBill(bill) {
+    if (!window.sb) return { error: { message: 'ยังไม่ได้เชื่อมต่อ Supabase' } };
+    const { id, ...fields } = bill;
+    const table = window.sb.from('bill_reminder');
+    return id ? table.update(fields).eq('id', id) : table.insert(fields);
+  },
+  async addBills(rows) {
+    if (!window.sb) return { error: { message: 'ยังไม่ได้เชื่อมต่อ Supabase' } };
+    return window.sb.from('bill_reminder').insert(rows);
+  },
+  async deleteBill(id) {
+    if (!window.sb) return { error: { message: 'ยังไม่ได้เชื่อมต่อ Supabase' } };
+    return window.sb.from('bill_reminder').delete().eq('id', id);
+  },
+  // dates (YYYY-MM-DD) of transfers made to a credit card since the given day
+  getCardPaymentDates(cardName, sinceDate) {
+    const since = this.toEntryMs(sinceDate);
+    return this._query('SELECT date FROM income_or_expense WHERE i_e = 2 AND from_or_to = ? AND date >= ?', [cardName, since])
+      .map(r => this._msToDate(r.date));
+  },
+
   async createBudget(data) { return this._rpc('fb_save_budget', { p: data }); },
   async updateBudget(id, data) { return this._rpc('fb_save_budget', { p: { ...data, id: Number(id) } }); },
   async deleteBudget(id) { return this._rpc('fb_delete_budget', { p_id: Number(id) }); },

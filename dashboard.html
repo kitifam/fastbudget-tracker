@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FastBudget Online v1.0</title>
+  <title>FastBudget Online v2.0</title>
 
   <!-- TailwindCSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -136,6 +136,10 @@
         class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
         <i data-lucide="calendar-clock" class="w-5 h-5"></i> Schedules
       </button>
+      <button onclick="navigate('bills')" data-page="bills"
+        class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
+        <i data-lucide="bell-ring" class="w-5 h-5"></i> Bills
+      </button>
       <button onclick="navigate('budgets')" data-page="budgets"
         class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
         <i data-lucide="target" class="w-5 h-5"></i> Budgets
@@ -162,17 +166,8 @@
       </button>
     </nav>
 
-    <!-- DB file info (bottom) -->
+    <!-- Account (bottom) -->
     <div class="p-3 border-t border-slate-100">
-      <div class="flex items-center gap-3 px-3 py-2">
-        <div class="w-9 h-9 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0">
-          <i data-lucide="database" class="w-4 h-4 text-blue-500"></i>
-        </div>
-        <div class="flex-1 min-w-0">
-          <p id="db-file-name" class="text-xs font-medium text-slate-700 truncate">FastBudget DB</p>
-          <p id="db-mode" class="text-[10px] text-slate-400">-</p>
-        </div>
-      </div>
       <div class="flex items-center gap-3 px-3 py-2">
         <div class="w-9 h-9 rounded-full bg-emerald-100 flex items-center justify-center flex-shrink-0">
           <i data-lucide="cloud" class="w-4 h-4 text-emerald-600"></i>
@@ -212,7 +207,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
-  <script src="js/config.js?v=21"></script>
+  <script src="js/config.js?v=22"></script>
   <script src="js/bank-brands.js?v=2"></script>
   <script>
     if (window.AppConfig) {
@@ -227,18 +222,22 @@
   <script src="js/db.js?v=29"></script>
   <script src="js/fb-backup.js?v=1"></script>
   <script src="js/fb-sync.js?v=3"></script>
-  <script src="js/components/transactions.js?v=27"></script>
+  <script src="js/components/transactions.js?v=28"></script>
   <script src="js/components/accounts.js?v=24"></script>
   <script src="js/components/investments.js?v=31"></script>
-  <script type="text/babel" src="js/components/overview.jsx?v=34"></script>
+  <script type="text/babel" src="js/components/overview.jsx?v=35"></script>
   <script src="js/components/creditcards.js?v=21"></script>
   <script src="js/components/schedules.js?v=5"></script>
+  <script src="js/bill-rules.js?v=1"></script>
+  <script src="js/bill-import.js?v=1"></script>
+  <script src="js/components/bills.js?v=2"></script>
+  <script src="js/components/notify.js?v=1"></script>
   <script src="js/components/budgets.js?v=5"></script>
   <script src="js/components/preferences.js?v=4"></script>
   <script src="js/components/summary.js?v=8"></script>
   <script src="js/components/reports.js?v=6"></script>
   <script src="js/components/forecast.js?v=1"></script>
-  <script src="js/components/settings.js?v=12"></script>
+  <script src="js/components/settings.js?v=13"></script>
 
   <script>
     // ===================================================
@@ -282,7 +281,6 @@
         if (!result) {
           onlineState = 'empty';
           window.sqliteDB = null;
-          document.getElementById('db-mode').textContent = 'ยังไม่มีข้อมูล';
           hideDbPicker();
           SettingsPage.view = 'backup';
           return navigate('settings');
@@ -291,8 +289,6 @@
         window.sqliteDB = result.db;
         window.sqliteTemplateBytes = result.template;
         window.sqlDbFileName = result.meta.source_file || 'Online';
-        document.getElementById('db-file-name').textContent = window.sqlDbFileName;
-        document.getElementById('db-mode').textContent = 'Online (Supabase)';
         onlineState = 'ready';
         hideDbPicker();
         await initApp();
@@ -357,7 +353,7 @@
       try {
         const allowedPages = new Set([
           'overview', 'dashboard', 'transactions', 'accounts', 'investments', 'creditcards',
-          'schedules', 'budgets', 'templates', 'reports', 'forecast', 'settings', 'summary', 'preferences'
+          'schedules', 'bills', 'budgets', 'templates', 'reports', 'forecast', 'settings', 'summary', 'preferences'
         ]);
         if (!window.sqliteDB && page !== 'settings' && !_devMode) {
           page = 'settings';
@@ -386,7 +382,7 @@
           dashboard: 'Overview', overview: 'Overview',
           transactions: 'Transactions', accounts: 'Accounts',
           investments: 'Investments', creditcards: 'Credit Cards',
-          schedules: 'Schedules', budgets: 'Budgets',
+          schedules: 'Schedules', bills: 'Bills', budgets: 'Budgets',
           templates: 'Preferences', preferences: 'Preferences', reports: 'Reports',
           forecast: 'Forecast', settings: 'Settings', summary: 'Summary'
         };
@@ -425,6 +421,9 @@
             break;
           case 'schedules':
             html = await SchedulesPage.render(userId);
+            break;
+          case 'bills':
+            html = await BillsPage.render(userId);
             break;
           case 'budgets':
             html = await BudgetsPage.render(userId);
@@ -652,15 +651,11 @@
       };
 
       startOnline = async () => {
-        document.getElementById('db-file-name').textContent = window.sqlDbFileName || 'Local';
-        document.getElementById('db-mode').textContent = 'Dev (local)';
         await initApp();
       };
 
       localStorage.removeItem('TX_SHOW_DEFAULT_CATS');
       document.getElementById('db-picker-overlay').classList.add('hidden');
-      document.getElementById('db-file-name').textContent = 'Dev Mode';
-      document.getElementById('db-mode').textContent = 'Dev';
       onlineState = 'ready';
       setTimeout(initApp, 100);
     }

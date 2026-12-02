@@ -1,5 +1,5 @@
 // Bump เมื่อ deploy version ใหม่ -- ให้ตรงกับ AppConfig.version ใน js/config.js
-const CACHE_NAME = "fastbudget-pwa-v1.0.2";
+const CACHE_NAME = "fastbudget-pwa-v2.0.0";
 const APP_SHELL = [
   "./", // index.html
   "./dashboard.html",
@@ -73,4 +73,26 @@ self.addEventListener("fetch", (event) => {
       });
     })
   );
+});
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data.json(); } catch (e) { /* plain text push */ }
+  event.waitUntil(self.registration.showNotification(data.title || "FastBudget", {
+    body: data.body || "",
+    icon: "./icons/icon-192.png",
+    badge: "./icons/icon-192.png",
+    tag: "bills",
+    data: { url: data.url || "./dashboard.html#bills" }
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "./dashboard.html#bills", self.location.href).href;
+  event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    const open = list.find((c) => c.url.startsWith(new URL("./dashboard.html", self.location.href).href));
+    if (!open) return clients.openWindow(url);
+    return open.focus().then((c) => c.navigate(url));
+  }));
 });

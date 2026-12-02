@@ -5,9 +5,20 @@
     "api/backup.js": {
       "maxDuration": 60,
       "includeFiles": "{js/fb-backup.js,node_modules/sql.js/dist/**}"
+    },
+    "api/push.js": {
+      "maxDuration": 30,
+      "includeFiles": "js/bill-rules.js"
     }
   },
   "crons": [
-    { "path": "/api/backup", "schedule": "30 16 * * *" }
+    {
+      "path": "/api/backup",
+      "schedule": "30 16 * * *"
+    },
+    {
+      "path": "/api/push",
+      "schedule": "0 1 * * *"
+    }
   ]
 }

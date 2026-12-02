@@ -10,7 +10,7 @@
 // ================================================================
 window.AppConfig = {
   name: 'FastBudget Online',
-  version: 'v1.0',
+  version: 'v2.0',
   get fullName() { return `${this.name} ${this.version}`; },
 };
 
