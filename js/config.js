@@ -65,33 +65,11 @@ const Theme = {
   },
 };
 
+// Brand colours come from window.BankBrand (js/bank-brands.js)
 window.BrandColors = {
-  rules: [
-    { tokens: ['gold', 'ทองคำ'], color: '#fdc921' },
-    { tokens: ['SET', 'หุ้น'], color: '#55a630' },
-    { tokens: ['citi', 'ซิตี้'], color: '#215AE4' },
-    { tokens: ['icbc', 'ไอซีบีซี'], color: '#D70418' },
-    { tokens: ['aeon', 'อิออน'], color: '#7564CC' },
-    { tokens: ['tmrw'], color: '#F9599A' },
-    { tokens: ['kkp'], color: '#645E9C' },
-    { tokens: ['cimb'], color: '#E30505' },
-    { tokens: ['uob', 'ยูโอบี'], color: '#E21620' },
-    { tokens: ['กสิกร', 'TFB'], color: '#138B2E' },
-    { tokens: ['ไทยพาณิชย์', 'scb'], color: '#4E2E7F' },
-    { tokens: ['กรุงเทพ', 'bbl'], color: '#1E4598' },
-    { tokens: ['กรุงไทย', 'ktb'], color: '#00AEEF' },
-    { tokens: ['กรุงศรี', 'bay'], color: '#FFCC00' },
-    { tokens: ['ทหารไทย', 'TMB'], color: '#004C92' },
-    { tokens: ['ออมสิน', 'gsb'], color: '#EC008C' }
-  ],
-
   resolve(name, userColor, type = null, fallback = '#64748b') {
-    const normalized = String(name || '').toLowerCase();
-    for (const rule of this.rules) {
-      if (rule.tokens.some(token => normalized.includes(String(token).toLowerCase()))) {
-        return rule.color;
-      }
-    }
+    const brand = window.BankBrand?.resolve(name);
+    if (brand) return brand.color;
     if (type === 'cash') return '#6366f1';
     return userColor || fallback;
   }
@@ -117,6 +95,17 @@ window.AccountPrefs = {
     all[id] = { ...this.get(id), ...prefs };
     localStorage.setItem('expense_account_prefs', JSON.stringify(all));
   }
+};
+
+// Cards use white text; yellow cards (Krungsri, gold) use the brown of the BAY logo because white does not read on yellow
+window.cardTone = function (hex) {
+  const m = /^#?([0-9a-f]{6})/i.exec(hex || '');
+  const lin = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  let lum = 0;
+  if (m) { const n = parseInt(m[1], 16); lum = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255); }
+  return lum > 0.5
+    ? { text: 'text-[#6f5f5e]', btn: 'bg-black/10 hover:bg-black/20', track: 'bg-black/15 peer-checked:bg-black/40', up: 'text-emerald-800', down: 'text-red-700', chip: 'bg-black/10' }
+    : { text: 'text-white', btn: 'bg-white/20 hover:bg-white/35', track: 'bg-white/30 peer-checked:bg-white/70', up: 'text-emerald-200', down: 'text-red-200', chip: 'bg-white/25' };
 };
 
 window.Format = {

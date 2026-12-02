@@ -17,6 +17,36 @@ const toLocalDateStr = (d) => {
   return `${y}-${m}-${day}`;
 };
 
+// Period for one Summary card slot (today based, like the Fast Budget app)
+const summaryRange = (key, now) => {
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  const monthTitle = (dt) => dt.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+  switch (key) {
+    case 'today': return { title: 'Today', from: toLocalDateStr(now), to: toLocalDateStr(now) };
+    case 'yesterday': { const t = toLocalDateStr(new Date(y, m, d - 1)); return { title: 'Yesterday', from: t, to: t }; }
+    case 'last7': return { title: 'Last 7 days', from: toLocalDateStr(new Date(y, m, d - 6)), to: toLocalDateStr(now) };
+    case 'last31': return { title: 'Last 31 days', from: toLocalDateStr(new Date(y, m, d - 30)), to: toLocalDateStr(now) };
+    case 'lastMonth': { const t = new Date(y, m - 1, 1); return { title: monthTitle(t), from: toLocalDateStr(t), to: toLocalDateStr(new Date(y, m, 0)) }; }
+    case 'thisYear': return { title: 'This year', from: `${y}-01-01`, to: `${y}-12-31` };
+    case 'lastYear': return { title: 'Last year', from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
+    case 'total': return { title: 'Total', from: null, to: null };
+    default: return { title: monthTitle(now), from: toLocalDateStr(new Date(y, m, 1)), to: toLocalDateStr(new Date(y, m + 1, 0)) };
+  }
+};
+
+// Income / expenses of a period; transfers and closed accounts are left out like the app's Summary
+const summaryTotals = ({ title, from, to }) => {
+  let sql = `SELECT i_e, COALESCE(SUM(value), 0) AS v FROM income_or_expense
+             WHERE used = 1 AND category NOT IN (${DB.TRANSFER_CATEGORIES.map(() => '?').join(',')})`;
+  const params = [...DB.TRANSFER_CATEGORIES];
+  if (from) { sql += ' AND date >= ?'; params.push(DB._dateToStartMs(from)); }
+  if (to) { sql += ' AND date <= ?'; params.push(DB._dateToEndMs(to)); }
+  const sums = {};
+  DB._query(sql + ' GROUP BY i_e', params).forEach(r => { sums[r.i_e] = r.v; });
+  const income = sums[1] || 0, expense = sums[0] || 0;
+  return { title, income, expense, total: income - expense };
+};
+
 const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allCategories }) => {
   const [transactions, setTransactions] = useState(initialTransactions);
   const [viewMode, setViewMode] = useState('monthly'); // 'weekly', 'monthly', 'yearly'
@@ -188,6 +218,16 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     setSelectedDate(nextDate);
     setDrillDown({ category: null, account: null, date: null, type: null });
   };
+
+  // The mobile header's < > buttons call this, so the period can change while scrolled down
+  useEffect(() => {
+    window.OverviewPage.changePeriod = changePeriod;
+    return () => { window.OverviewPage.changePeriod = null; };
+  });
+  useEffect(() => {
+    const el = document.getElementById('mobile-period-label');
+    if (el) el.textContent = label;
+  }, [label]);
 
   const handleResetFilters = () => {
     setDrillDown({ category: null, account: null, date: null, type: null });
@@ -381,7 +421,10 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       const value = rows
         .filter(t => t.type === 'expense' && String(t.date).slice(0, 10) === key)
         .reduce((s, t) => s + Math.abs(parseFloat(t.amount)), 0);
-      days.push({ key, label: `${key.slice(5, 7)}/${key.slice(8, 10)}`, value });
+      const income = rows
+        .filter(t => t.type === 'income' && String(t.date).slice(0, 10) === key)
+        .reduce((s, t) => s + Math.abs(parseFloat(t.amount)), 0);
+      days.push({ key, label: `${key.slice(5, 7)}/${key.slice(8, 10)}`, value, income });
     }
     return { months, days };
   }, [recentRows, showTransfers, anchorStr]);
@@ -537,6 +580,9 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
 
 
+  // On phones the outside labels of the donut were cut off at the card edge, so shrink it and shorten the names
+  const narrowPie = window.innerWidth < 640;
+
   const renderCustomLabel = (props) => {
     const { x, y, width, height, value, index, maxLabels } = props;
     if (maxLabels && index >= maxLabels) return null;
@@ -660,10 +706,10 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       <div className="flex-1 min-w-0">
         <h5 className="font-bold text-slate-800 text-sm md:text-base mb-2">{month.title}</h5>
         <div className="flex items-center gap-1.5 sm:gap-2">
-          <div className="w-11 h-11 sm:w-16 sm:h-16 shrink-0">
+          <div className="w-6 h-12 shrink-0">
             <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={pie} dataKey="value" innerRadius="55%" outerRadius="100%" startAngle={90} endAngle={-270} stroke="none" isAnimationActive={false}>
+              <PieChart margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
+                <Pie data={pie} dataKey="value" cx={0} cy={24} innerRadius={13} outerRadius={24} startAngle={90} endAngle={-90} stroke="none" isAnimationActive={false}>
                   {pie.map(p => <Cell key={p.name} fill={p.color} />)}
                 </Pie>
               </PieChart>
@@ -681,6 +727,66 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       </div>
     );
   };
+
+  const ordOf = key => window.OverviewCfg.order().indexOf(key) + 1;
+  const sectionStyle = key => ({ display: hideSection(key) ? 'none' : undefined, order: ordOf(key) });
+  const appCard = 'bg-white rounded-2xl shadow-sm border border-slate-100 p-4 animate-fade-in-up w-full max-w-3xl mx-auto';
+  const mdy = ms => { const d = new Date(ms); return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`; };
+
+  const summaryCfg = window.OverviewCfg.cfg('summary');
+  const accountsCfg = window.OverviewCfg.cfg('accounts');
+  const budgetsCfg = window.OverviewCfg.cfg('budgets');
+  const chartMode = window.OverviewCfg.cfg('last7').show;
+
+  // Summary and Budgets follow the selected period: anchored at its end, capped at today
+  const [ay, am, ad] = anchorStr.split('-').map(Number);
+  const anchorDate = new Date(ay, am - 1, ad);
+
+  const summarySlots = useMemo(
+    () => summaryCfg.slots.slice(0, summaryCfg.count).map(k => summaryTotals(summaryRange(k, anchorDate))),
+    [recentRows, anchorStr, JSON.stringify(summaryCfg)]
+  );
+
+  const accountRows = useMemo(() => {
+    const lastUsed = {};
+    DB._query('SELECT account, MAX(date) AS d FROM income_or_expense WHERE used = 1 GROUP BY account').forEach(r => { lastUsed[r.account] = r.d; });
+    const normal = DB._query('SELECT name, value AS balance FROM account WHERE use_account = 1 ORDER BY position ASC, name ASC');
+    const names = window.OverviewCfg.pickNames(normal.map(a => a.name), accountsCfg.names, accountsCfg.count);
+    return names.map(n => {
+      const a = normal.find(x => x.name === n);
+      return { name: n, balance: a.balance, lastUsed: lastUsed[n] };
+    });
+  }, [recentRows, JSON.stringify(accountsCfg)]);
+
+  const budgetHtml = useMemo(() => {
+    const today = new Date();
+    const isCurrent = today.getFullYear() === ay && today.getMonth() === am - 1;
+    const rows = BudgetsPage._budgetRows([ay, am - 1]);
+    const chosen = budgetsCfg.ids.slice(0, budgetsCfg.count).map(id => rows.findIndex(b => String(b.id) === String(id)));
+    const picked = [];
+    for (let i = 0; i < budgetsCfg.count; i++) {
+      const idx = chosen[i] >= 0 ? chosen[i] : rows.findIndex((b, j) => !chosen.includes(j) && !picked.includes(j));
+      if (idx >= 0) picked.push(idx);
+    }
+    return picked.map(i => BudgetsPage._renderBudgetRow(rows[i], i, isCurrent ? today : null, "navigate('budgets')"))
+      .join('<div class="mx-1 border-t border-slate-200"></div>');
+  }, [recentRows, anchorStr, JSON.stringify(budgetsCfg)]);
+
+  useEffect(() => {
+    if (window.lucide) lucide.createIcons();
+  }, [budgetHtml]);
+
+  const CardHeader = ({ title, cardKey }) => (
+    <div className="relative flex items-center justify-center mb-3">
+      <h4 className="text-center text-lg font-bold text-slate-800">{title}</h4>
+      <button aria-label="Options" onClick={e => { e.stopPropagation(); window.OverviewCfg.openMenu(e.currentTarget, cardKey); }}
+              className="absolute right-0 p-1.5 rounded-full text-slate-700 hover:bg-slate-100">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
+      </button>
+    </div>
+  );
+
+  const chartTitle = { expense: 'Expenses', income: 'Income', both: 'Income and expenses' }[chartMode] + ' - Last 7 days';
 
   return (
     <div className="relative flex flex-col gap-6 max-w-[1400px] mx-auto p-2 sm:p-4 rounded-3xl min-h-[600px]" style={{ background: 'linear-gradient(180deg, #2196f3 0px, #64b5f6 160px, #e3f2fd 380px, #f8fafc 560px)' }}>
@@ -729,29 +835,32 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
         </div>
 
         {/* PERIOD & VIEW SELECTORS */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2 border-t border-slate-50">
+        <div className="flex flex-row items-center justify-between gap-2 sm:gap-4 pt-2 border-t border-slate-50">
           {/* View Mode Toggle */}
-          <div className="flex bg-slate-100 p-1 rounded-full border border-slate-200 shadow-inner w-full sm:w-auto justify-center">
+          <div className="flex bg-slate-100 p-1 rounded-full border border-slate-200 shadow-inner flex-1 sm:flex-none justify-center">
             {['weekly', 'monthly', 'yearly'].map(m => (
-              <button key={m} onClick={() => setViewMode(m)} className={`px-4 md:px-5 py-1.5 rounded-full text-[10px] font-black transition-all flex-1 sm:flex-none ${viewMode === m ? 'bg-white text-[#4A148C] shadow-md' : 'text-slate-500'}`}>
+              <button key={m} onClick={() => setViewMode(m)} className={`px-2 sm:px-4 md:px-5 py-1.5 rounded-full text-[10px] font-black transition-all flex-1 sm:flex-none ${viewMode === m ? 'bg-white text-[#4A148C] shadow-md' : 'text-slate-500'}`}>
                 {m.toUpperCase()}
               </button>
             ))}
           </div>
 
         {/* Date Selector */}
-          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
-            <button onClick={() => changePeriod(-1)} className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 shadow-sm active:scale-90 transition-transform">
-              <i data-lucide="chevron-left" className="w-4 h-4"></i>
-            </button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {/* Phones use the same controls in the fixed top bar, so they stay reachable while scrolling */}
+            <div className="hidden lg:flex items-center gap-2">
+              <button onClick={() => changePeriod(-1)} className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 shadow-sm active:scale-90 transition-transform">
+                <i data-lucide="chevron-left" className="w-4 h-4"></i>
+              </button>
 
-            <span className="text-[11px] md:text-sm font-black text-[#4A148C] px-2 min-w-[100px] text-center whitespace-nowrap">{label}</span>
+              <span className="text-[11px] md:text-sm font-black text-[#4A148C] px-2 min-w-[100px] text-center whitespace-nowrap">{label}</span>
 
-            <button onClick={() => changePeriod(1)} className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 shadow-sm active:scale-90 transition-transform">
-              <i data-lucide="chevron-right" className="w-4 h-4"></i>
-            </button>
+              <button onClick={() => changePeriod(1)} className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 shadow-sm active:scale-90 transition-transform">
+                <i data-lucide="chevron-right" className="w-4 h-4"></i>
+              </button>
+            </div>
 
-            <div className="flex items-center gap-2 ml-auto sm:ml-2">
+            <div className="flex items-center gap-2 lg:ml-2">
               <button
                 onClick={() => setShowTransfers(!showTransfers)}
                 title={showTransfers ? 'แสดงรายการโอน' : 'ซ่อนรายการโอน'}
@@ -779,35 +888,60 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
         </div>
       </div>
 
-      {/* SUMMARY CARDS */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" style={{ display: hideSection('summary') && hideSection('last7') ? 'none' : undefined }}>
-        <div onClick={() => navigate('summary')} title="ดู Summary ทั้งหมด" style={{ display: hideSection('summary') ? 'none' : undefined }}
-             className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 animate-fade-in-up cursor-pointer hover:shadow-md transition-shadow">
-          <h4 className="text-center text-lg font-bold text-slate-800 mb-3">Summary</h4>
-          <div className="flex gap-2 sm:gap-3">
-            <MonthSummary month={recentSummary.months[0]} />
-            <div className="w-px bg-slate-200"></div>
-            <MonthSummary month={recentSummary.months[1]} />
-          </div>
-        </div>
-        <div onClick={openTransactionsFromCard} title="ดูรายการทั้งหมด" style={{ display: hideSection('last7') ? 'none' : undefined }}
-             className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 animate-fade-in-up cursor-pointer hover:shadow-md transition-shadow">
-          <h4 className="text-center text-lg font-bold text-slate-800 mb-1">Expenses - Last 7 days</h4>
-          <div className="h-44">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={recentSummary.days} margin={{ top: 20, right: 4, left: 4, bottom: 0 }}>
-                <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: '#334155' }} tick={{ fontSize: 10, fill: '#334155' }} interval={0} />
-                <Tooltip formatter={(v) => money2(v)} cursor={{ fill: '#f1f5f9' }} />
-                <Bar dataKey="value" name="Expenses" fill="#f44336" radius={[8, 8, 0, 0]} isAnimationActive={false}
-                     label={{ position: 'top', fontSize: 10, fill: '#334155', formatter: (v) => money2(v) }} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+      {/* APP CARDS: Summary, Accounts, Expenses chart, Budgets (order, visibility and contents come from OverviewCfg) */}
+      <div onClick={() => navigate('summary')} title="ดู Summary ทั้งหมด" style={sectionStyle('summary')}
+           className={`${appCard} cursor-pointer hover:shadow-md transition-shadow`}>
+        <CardHeader title="Summary" cardKey="summary" />
+        <div className={`grid gap-x-3 gap-y-5 ${summarySlots.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+          {summarySlots.map((s, i) => <MonthSummary key={i} month={s} />)}
         </div>
       </div>
 
+      <div onClick={() => navigate('accounts')} title="ดูบัญชีทั้งหมด" style={sectionStyle('accounts')}
+           className={`${appCard} cursor-pointer hover:shadow-md transition-shadow`}>
+        <CardHeader title="Accounts" cardKey="accounts" />
+        {accountRows.map(a => (
+          <div key={a.name} className="flex items-center justify-between gap-3 py-2 border-t border-slate-200 first:border-0">
+            <div className="min-w-0">
+              <p className="text-lg text-slate-800 truncate">{a.name}</p>
+              <p className="text-sm text-slate-500">Last used: {a.lastUsed ? mdy(a.lastUsed) : '-'}</p>
+            </div>
+            <p className={`text-xl font-medium shrink-0 ${a.balance < 0 ? 'text-red-600' : 'text-green-700'}`}>฿{money2(a.balance)}</p>
+          </div>
+        ))}
+      </div>
+
+      <div onClick={openTransactionsFromCard} title="ดูรายการทั้งหมด" style={sectionStyle('last7')}
+           className={`${appCard} cursor-pointer hover:shadow-md transition-shadow`}>
+        <CardHeader title={chartTitle} cardKey="last7" />
+        <div className="h-44">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={recentSummary.days} margin={{ top: 20, right: 4, left: 4, bottom: 0 }}>
+              <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: '#334155' }} tick={{ fontSize: 10, fill: '#334155' }} interval={0} />
+              <Tooltip formatter={(v) => money2(v)} cursor={{ fill: '#f1f5f9' }} />
+              {chartMode !== 'income' && (
+                <Bar dataKey="value" name="Expenses" fill="#f44336" radius={[8, 8, 0, 0]} isAnimationActive={false}
+                     label={{ position: 'top', fontSize: 10, fill: '#334155', formatter: (v) => money2(v) }} />
+              )}
+              {chartMode !== 'expense' && (
+                <Bar dataKey="income" name="Income" fill="#4caf50" radius={[8, 8, 0, 0]} isAnimationActive={false}
+                     label={chartMode === 'income' ? { position: 'top', fontSize: 10, fill: '#334155', formatter: (v) => money2(v) } : false} />
+              )}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      <div onClick={() => navigate('budgets')} title="ดู Budgets ทั้งหมด" style={sectionStyle('budgets')}
+           className={`${appCard} cursor-pointer hover:shadow-md transition-shadow`}>
+        <CardHeader title="Budgets" cardKey="budgets" />
+        {budgetHtml
+          ? <div dangerouslySetInnerHTML={{ __html: budgetHtml }} />
+          : <p className="text-center text-slate-400 py-6">ยังไม่มีงบประมาณ</p>}
+      </div>
+
       {/* CHARTS ROW 1: Efficiency & Trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" style={{ display: hideSection('charts1') ? 'none' : undefined }}>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" style={sectionStyle('charts1')}>
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col h-[400px]">
           <div className="flex items-center gap-3 mb-6">
             <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl shadow-inner"><i data-lucide="scale" className="w-5 h-5"></i></div>
@@ -911,20 +1045,21 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       </div>
 
       {/* CHARTS ROW 2: Allocation, Rankings, Weights */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6" style={{ display: hideSection('charts2') ? 'none' : undefined }}>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6" style={sectionStyle('charts2')}>
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-purple-50 flex flex-col h-[420px]">
           <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest mb-6 opacity-80">{currentMetric} Allocation</h4>
           <div className="flex-1 w-full h-full min-h-[320px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={allocationData} cx="50%" cy="50%" innerRadius={57} outerRadius={100} paddingAngle={2} dataKey="value" stroke="none"
+                  data={allocationData} cx="50%" cy="50%" innerRadius={narrowPie ? 36 : 57} outerRadius={narrowPie ? 62 : 100} paddingAngle={2} dataKey="value" stroke="none"
                   onClick={(d) => handleToggleDrillDown('category', d.name)} cursor="pointer"
                   labelLine={{ stroke: '#94a3b8', strokeWidth: 1 }}
                   label={(props) => {
                     const { x, y, name, textAnchor, percent } = props;
                     const percentage = (percent * 100).toFixed(0);
-                    const displayName = name.length > 10 ? name.substring(0, 9) + '..' : name;
+                    const maxName = narrowPie ? 7 : 10;
+                    const displayName = name.length > maxName ? name.substring(0, maxName - 1) + '..' : name;
                     return (
                       <text x={x} y={y} fill="#333" textAnchor={textAnchor} dominantBaseline="central" fontSize={9} fontWeight="bold">
                         {`${displayName} (${percentage}%)`}
@@ -989,7 +1124,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       </div>
 
       {/* RELATED TRANSACTIONS TABLE */}
-      <div className="bg-white p-6 rounded-3xl shadow-sm border border-purple-100 animate-fade-in" style={{ display: hideSection('table') ? 'none' : undefined }}>
+      <div className="bg-white p-6 rounded-3xl shadow-sm border border-purple-100 animate-fade-in" style={sectionStyle('table')}>
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl">

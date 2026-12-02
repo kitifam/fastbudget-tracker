@@ -5,26 +5,7 @@ const NAVTABLE_SLUG_OVERRIDES = {
   'B-USAlpha-RMF': 'B-USALPHARMF',
 };
 
-const SCBAM_FUNDS = {
-  'SCBS&P500A':  '/th/fund/foreign-investment-fund-equity/fund-information/scbs-p500a',
-  'SCBS&P500E':  '/th/fund/morningstar/fund-information/scbs-p500e',
-  'SCBRMS&P500': '/en/fund/rmf/fund-information/scbrms-p500',
-};
-
-const THAI_MONTHS = {
-  'ม.ค.': '01', 'ก.พ.': '02', 'มี.ค.': '03', 'เม.ย.': '04',
-  'พ.ค.': '05', 'มิ.ย.': '06', 'ก.ค.': '07', 'ส.ค.': '08',
-  'ก.ย.': '09', 'ต.ค.': '10', 'พ.ย.': '11', 'ธ.ค.': '12',
-};
-
-function parseThaiDate(text) {
-  const m = text.match(/(\d{1,2})\s+([^\s\d<]+)\s+(\d{4})/);
-  if (!m) return null;
-  const day = m[1].padStart(2, '0');
-  const month = THAI_MONTHS[m[2]];
-  const year = String(parseInt(m[3], 10) - 543);
-  return month ? `${year}-${month}-${day}` : null;
-}
+const SCBAM_FUNDS = new Set(['SCBS&P500A', 'SCBS&P500E', 'SCBRMS&P500']);
 
 const FETCH_HEADERS = { 'User-Agent': 'Mozilla/5.0 (compatible; ExpenseTracker/1.0)' };
 
@@ -42,17 +23,19 @@ async function fetchNavtable(fund) {
   };
 }
 
-async function fetchScbam(fund, path) {
-  const url = `https://www.scbam.com${path}`;
+// scbam.com publishes each fund's NAV history as JSON; the file name drops the "&" (SCBS&P500A -> NAVINC_SCBSP500A.json)
+async function fetchScbam(fund) {
+  const url = `https://www.scbam.com/funddata/navinc/NAVINC_${encodeURIComponent(fund.replace(/&/g, ''))}.json`;
   const res = await fetch(url, { headers: FETCH_HEADERS });
-  const html = await res.text();
-  const navMatch = html.match(/<h4[^>]*>\s*([\d.]+)[\s\S]*?<\/h4>/);
-  const dateMatch = html.match(/ข้อมูล ณ วันที่([\s\S]{1,200}?)(?:<|$)/);
-  if (!navMatch) throw new Error(`NAV not found for ${fund}`);
-  return {
-    nav: parseFloat(navMatch[1]),
-    date: dateMatch ? parseThaiDate(dateMatch[1]) : null,
-  };
+  if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) throw new Error(`NAV file not available for ${fund}`);
+  let latest = null;
+  for (const row of await res.json()) {
+    const t = Number((/Date\((\d+)\)/.exec(row.AsOfDate) || [])[1]);
+    if (t && row.NAV_U > 0 && (!latest || t > latest.t)) latest = { t, nav: row.NAV_U };
+  }
+  if (!latest) throw new Error(`NAV not found for ${fund}`);
+  // AsOfDate is midnight Bangkok time in ms
+  return { nav: latest.nav, date: new Date(latest.t + 7 * 3600 * 1000).toISOString().slice(0, 10) };
 }
 
 async function fetchYahoo(ticker) {
@@ -76,8 +59,8 @@ export default async function handler(req, res) {
       try {
         if (NAVTABLE_FUNDS.has(fund)) {
           result[fund] = await fetchNavtable(fund);
-        } else if (SCBAM_FUNDS[fund]) {
-          result[fund] = await fetchScbam(fund, SCBAM_FUNDS[fund]);
+        } else if (SCBAM_FUNDS.has(fund)) {
+          result[fund] = await fetchScbam(fund);
         } else {
           result[fund] = { nav: null, date: null, error: 'unknown fund' };
         }

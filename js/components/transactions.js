@@ -1338,6 +1338,7 @@ window.TransactionsPage = {
     async _afterWrite() {
         const page = window.location.hash.substring(1) || 'overview';
         if (page === 'transactions') return this.refresh();
+        if (page === 'summary') return SummaryPage.refresh();
         await navigate(page, false);
     },
 

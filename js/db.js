@@ -279,6 +279,7 @@ const DB = {
     const {
       limit = 50,
       offset = 0,
+      id = null,
       accountId = null,
       excludeCategories = null,
       categoryId = null,
@@ -295,12 +296,18 @@ const DB = {
     const conditions = ['1=1'];
     const params = [];
 
+    if (id !== null) {
+      conditions.push('e._id = ?');
+      params.push(id);
+    }
+
     if (type === 'income') {
       conditions.push('e.i_e = 1');
     } else if (type === 'expense') {
       conditions.push('e.i_e = 0');
     } else if (type === 'transfer') {
-      conditions.push('e.i_e = 2');
+      conditions.push(`e.category IN (${this.TRANSFER_CATEGORIES.map(() => '?').join(',')})`);
+      params.push(...this.TRANSFER_CATEGORIES);
     }
 
     // accountId: numeric ID or array of IDs — resolved via JOIN
@@ -644,30 +651,25 @@ const DB = {
   async getSchedules(_userId) {
     const rows = this._query(`
       SELECT s._id as id, s.i_e, s.value, s.category, s.account, s.from_or_to, s.notes,
-             s.period, s.number_of_repeat, s.next_date,
-             c._id as cat_id, c.icon_name as cat_icon,
-             a._id as acc_id
+             s.period, s.repeat_every, s.number_of_repeat, s.next_date,
+             (SELECT icon_name FROM categories_table WHERE name = s.category AND ei = s.i_e ORDER BY _id LIMIT 1) as cat_icon
       FROM scheduled_transaction s
-      LEFT JOIN categories_table c ON c._id = (SELECT MIN(_id) FROM categories_table WHERE name = s.category)
-      LEFT JOIN account a ON a.name = s.account
-      WHERE s.i_e IN (0, 1)
-      ORDER BY s._id ASC
+      ORDER BY s.next_date ASC, s._id ASC
     `);
-    const freqMap = { 0: 'daily', 1: 'weekly', 2: 'monthly', 3: 'yearly' };
     return rows.map(r => ({
       id: r.id,
-      type: r.i_e === 1 ? 'income' : 'expense',
+      type: r.i_e === 2 ? 'transfer' : r.i_e === 1 ? 'income' : 'expense',
       amount: r.value || 0,
-      category_id: r.cat_id,
-      account_id: r.acc_id,
-      frequency: freqMap[r.period] || 'monthly',
-      next_run_date: r.next_date ? this._msToDate(r.next_date) : null,
-      end_date: null,
-      is_active: (r.number_of_repeat === null || r.number_of_repeat > 0),
-      note: r.notes || '',
+      category: r.category || '',
+      icon: r.cat_icon || null,
+      account: r.account || '',
       from_or_to: r.from_or_to || '',
-      categories: { name: r.category || '', icon: r.cat_icon || 'tag', color: '#94a3b8' },
-      accounts: { name: r.account || '' }
+      note: r.notes || '',
+      period: r.period ?? 2,
+      repeat_every: r.repeat_every || 1,
+      number_of_repeat: r.number_of_repeat || 0,
+      next_ms: r.next_date,
+      next_run_date: r.next_date ? this._msToDate(r.next_date) : ''
     }));
   },
 

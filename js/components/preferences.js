@@ -19,6 +19,164 @@ window.Prefs = {
   }
 };
 
+// Overview page layout: card order, visibility and the per-card settings behind each card's menu
+window.OverviewCfg = {
+  SECTIONS: [
+    ['summary', 'Summary'],
+    ['accounts', 'Accounts'],
+    ['last7', 'Chart: last 7 days'],
+    ['budgets', 'Budgets'],
+    ['charts1', 'Efficiency & Volume / Trend'],
+    ['charts2', 'Allocation / Rankings / Weights'],
+    ['table', 'Related transactions']
+  ],
+  PERIODS: [
+    ['today', 'Today'], ['yesterday', 'Yesterday'], ['last7', 'Last 7 days'], ['thisMonth', 'This month'],
+    ['last31', 'Last 31 days'], ['lastMonth', 'Last month'], ['thisYear', 'This year'], ['lastYear', 'Last year'], ['total', 'Total']
+  ],
+  CHART_MODES: [['expense', 'Expenses'], ['income', 'Income'], ['both', 'Both']],
+  EDITABLE: ['summary', 'accounts', 'last7', 'budgets'],
+  DEFAULTS: {
+    summary: { count: 4, slots: ['yesterday', 'last7', 'thisMonth', 'thisYear', 'today', 'last31'] },
+    accounts: { count: 3, names: [] },
+    budgets: { count: 3, ids: [] },
+    last7: { show: 'expense' }
+  },
+
+  order() {
+    const saved = Prefs.get('overview.order', []);
+    const keys = this.SECTIONS.map(s => s[0]);
+    return [...saved.filter(k => keys.includes(k)), ...keys.filter(k => !saved.includes(k))];
+  },
+
+  title(key) {
+    return this.SECTIONS.find(s => s[0] === key)?.[1] || key;
+  },
+
+  cfg(key) {
+    return { ...this.DEFAULTS[key], ...Prefs.get(`overview.cfg.${key}`, {}) };
+  },
+
+  _esc(s) {
+    return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  },
+
+  move(key, d) {
+    const order = this.order();
+    const i = order.indexOf(key), j = i + d;
+    if (j < 0 || j >= order.length) return;
+    [order[i], order[j]] = [order[j], order[i]];
+    Prefs.set('overview.order', order);
+    PreferencesPage.go('overview');
+  },
+
+  reorder() {
+    PreferencesPage.view = 'overview';
+    navigate('preferences');
+  },
+
+  openMenu(btn, key) {
+    document.getElementById('ov-menu')?.remove();
+    const r = btn.getBoundingClientRect();
+    const item = (icon, label, fn) => `<button onclick="${fn}" class="w-full flex items-center gap-4 px-5 py-3 hover:bg-slate-50 text-left text-lg text-slate-800">
+      <i data-lucide="${icon}" class="w-6 h-6 shrink-0"></i>${label}</button>`;
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="ov-menu" class="fixed inset-0 z-[120]" onclick="this.remove()">
+        <div class="absolute bg-white rounded-xl shadow-2xl py-1 w-52" style="top:${r.bottom + 4}px;left:${Math.max(8, r.right - 208)}px">
+          ${item('pencil', 'Edit', `OverviewCfg.openEdit('${key}')`)}
+          ${item('arrow-up-down', 'Reorder', 'OverviewCfg.reorder()')}
+        </div>
+      </div>`);
+    if (window.lucide) lucide.createIcons();
+  },
+
+  closeEdit() {
+    document.getElementById('ov-edit')?.remove();
+  },
+
+  _select(id, options, selected, onchange = '') {
+    return `<select id="${id}" ${onchange ? `onchange="${onchange}"` : ''} class="w-full bg-[#f5f5f5] rounded-xl px-4 py-3 text-lg text-slate-800 focus:outline-none">
+      ${options.map(([v, label]) => `<option value="${this._esc(v)}" ${String(v) === String(selected) ? 'selected' : ''}>${this._esc(label)}</option>`).join('')}</select>`;
+  },
+
+  _slotRows(prefix, max, count, optionsFor, current) {
+    return Array.from({ length: max }, (_, i) => `
+      <div id="${prefix}-row-${i}" class="grid grid-cols-[2rem_1fr] items-center gap-2 ${i >= count ? 'hidden' : ''}">
+        <span class="text-lg text-slate-700">${i + 1}:</span>${this._select(`${prefix}-${i}`, optionsFor(i), current[i])}
+      </div>`).join('');
+  },
+
+  setCount(prefix, max, count) {
+    for (let i = 0; i < max; i++) document.getElementById(`${prefix}-row-${i}`)?.classList.toggle('hidden', i >= count);
+  },
+
+  openEdit(key) {
+    const countRow = (prefix, counts, count, max) => `
+      <div class="flex items-center justify-between gap-4 mb-4">
+        <span class="text-lg text-slate-800">Number of items shown:</span>
+        <div class="w-28">${this._select(`${prefix}-count`, counts.map(n => [n, n]), count, `OverviewCfg.setCount('${prefix}', ${max}, Number(this.value))`)}</div>
+      </div>`;
+    let body = '';
+    if (key === 'summary') {
+      const c = this.cfg('summary');
+      body = countRow('ovs', [1, 2, 4, 6], c.count, 6) +
+        `<div class="space-y-3">${this._slotRows('ovs', 6, c.count, () => this.PERIODS, c.slots)}</div>`;
+    } else if (key === 'accounts') {
+      const c = this.cfg('accounts');
+      const names = DB._query('SELECT name FROM account WHERE use_account = 1 ORDER BY position ASC, name ASC').map(r => r.name);
+      const current = this.pickNames(names, c.names, 9);
+      body = countRow('ova', [1, 2, 3, 4, 5, 6, 7, 8, 9], c.count, 9) +
+        `<div class="space-y-3">${this._slotRows('ova', 9, c.count, () => names.map(n => [n, n]), current)}</div>`;
+    } else if (key === 'budgets') {
+      const c = this.cfg('budgets');
+      const budgets = DB._query('SELECT _id AS id, name, category FROM budget ORDER BY position ASC, _id ASC')
+        .map(b => [b.id, b.category === '_all_categories_' ? 'All categories' : b.name]);
+      body = countRow('ovb', [1, 2, 3, 4, 5, 6, 7, 8, 9], c.count, 9) +
+        `<div class="space-y-3">${this._slotRows('ovb', 9, c.count, () => [['', 'No budget selected'], ...budgets], c.ids)}</div>`;
+    } else if (key === 'last7') {
+      body = `<p class="text-lg text-slate-800 mb-2">Displayed transactions:</p>${this._select('ovc-show', this.CHART_MODES, this.cfg('last7').show)}`;
+    }
+    this.closeEdit();
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="ov-edit" class="fixed inset-0 z-[130] flex items-end sm:items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/40" onclick="OverviewCfg.closeEdit()"></div>
+        <div class="relative w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
+          <h3 class="text-center text-2xl font-bold text-slate-800 mb-4">${key === 'last7' ? 'Charts' : this.title(key)}</h3>
+          ${body}
+          <div class="grid grid-cols-2 gap-4 mt-6">
+            <button onclick="OverviewCfg.closeEdit()" class="py-3 border-2 border-slate-400 rounded-full font-bold tracking-widest text-slate-700">CANCEL</button>
+            <button onclick="OverviewCfg.saveEdit('${key}')" class="py-3 bg-[#2196f3] text-white rounded-full font-bold tracking-widest">SAVE</button>
+          </div>
+        </div>
+      </div>`);
+  },
+
+  // Chosen names first, then the remaining names in order, so empty or stale slots still fill up
+  pickNames(all, chosen, count) {
+    const valid = chosen.filter(n => all.includes(n));
+    const picked = [];
+    for (let i = 0; i < count; i++) {
+      const n = chosen[i] && all.includes(chosen[i]) ? chosen[i] : all.find(a => !valid.includes(a) && !picked.includes(a));
+      if (n !== undefined) picked.push(n);
+    }
+    return picked;
+  },
+
+  saveEdit(key) {
+    const val = id => document.getElementById(id).value;
+    const list = (prefix, max) => Array.from({ length: max }, (_, i) => val(`${prefix}-${i}`));
+    let cfg;
+    if (key === 'summary') cfg = { count: Number(val('ovs-count')), slots: list('ovs', 6) };
+    else if (key === 'accounts') cfg = { count: Number(val('ova-count')), names: list('ova', 9) };
+    else if (key === 'budgets') cfg = { count: Number(val('ovb-count')), ids: list('ovb', 9) };
+    else cfg = { show: val('ovc-show') };
+    Prefs.set(`overview.cfg.${key}`, cfg);
+    this.closeEdit();
+    if (window.location.hash.substring(1).split('?')[0] === 'preferences') PreferencesPage.go('overview');
+    else navigate('overview', false);
+  }
+};
+
 const PreferencesPage = {
   view: 'main',
   tplType: 'expense',
@@ -30,14 +188,6 @@ const PreferencesPage = {
     newtx: 'New transactions',
     transactions: 'Transactions'
   },
-
-  OVERVIEW_SECTIONS: [
-    ['summary', 'Summary'],
-    ['last7', 'Chart: last 7 days'],
-    ['charts1', 'Efficiency & Volume / Trend'],
-    ['charts2', 'Allocation / Rankings / Weights'],
-    ['table', 'Related transactions']
-  ],
 
   _esc(s) {
     return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -328,9 +478,29 @@ const PreferencesPage = {
   },
 
   _renderOverviewPrefs() {
+    const order = OverviewCfg.order();
+    const arrow = (key, d, icon, disabled) => `<button onclick="OverviewCfg.move('${key}', ${d})" ${disabled ? 'disabled' : ''}
+      class="p-2 rounded-lg hover:bg-slate-100 disabled:opacity-30" aria-label="Move ${d < 0 ? 'up' : 'down'}"><i data-lucide="${icon}" class="w-5 h-5"></i></button>`;
+    const row = (key, i) => {
+      const on = !Prefs.get(`overview.hide.${key}`, false);
+      const label = OverviewCfg.title(key);
+      const name = OverviewCfg.EDITABLE.includes(key)
+        ? `<button onclick="OverviewCfg.openEdit('${key}')" class="flex-1 text-left text-xl text-slate-800">${label}</button>`
+        : `<span class="flex-1 text-xl text-slate-800">${label}</span>`;
+      return `<div class="flex items-center gap-1 px-3 py-2">
+        ${arrow(key, -1, 'arrow-up', i === 0)}${arrow(key, 1, 'arrow-down', i === order.length - 1)}
+        <span class="w-2"></span>${name}
+        <label class="cursor-pointer">
+          <input type="checkbox" class="sr-only peer" ${on ? 'checked' : ''} onchange="Prefs.set('overview.hide.${key}', !this.checked)">
+          <span class="block relative w-12 h-7 rounded-full bg-slate-300 peer-checked:bg-[#2196f3] transition-colors
+                       after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-6 after:h-6 after:rounded-full after:bg-white after:shadow
+                       after:transition-transform peer-checked:after:translate-x-5"></span>
+        </label>
+      </div>`;
+    };
     return `<div class="p-3 space-y-3">
-      <p class="px-2 text-slate-600">เลือกการ์ดที่จะแสดงในหน้า Overview</p>
-      ${this._card(this.OVERVIEW_SECTIONS.map(([k, label]) => this._switch(`overview.hide.${k}`, label, '', false, true)).join(''))}
+      <p class="px-2 text-slate-600">Reorder with the arrows. Tap a name to customize that card, use the switch to show or hide it.</p>
+      ${this._card(order.map(row).join(''))}
     </div>`;
   },
 

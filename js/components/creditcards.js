@@ -26,6 +26,7 @@ const CreditCardsPage = {
     // Split active (use_account=1) and hidden (use_account=2)
     const activeCards = rawCards.filter(c => c.use_account === 1);
     const hiddenCards  = rawCards.filter(c => c.use_account !== 1);
+    if (!hiddenCards.length) this.showHidden = false;
     this.cards = activeCards;
     this._allCards = rawCards;
 
@@ -75,33 +76,35 @@ const CreditCardsPage = {
           ${this._renderSummary(totalLimit, totalUsed, totalAvail)}
 
           <div class="flex flex-col gap-4">
-            <div class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-               <span class="text-[10px] font-bold text-slate-400 uppercase whitespace-nowrap">เรียงตาม:</span>
+            <div class="flex items-center justify-between gap-2">
+               <div class="flex items-center gap-1 p-1 rounded-full bg-white border border-slate-200 shadow-sm">
                ${['custom', 'bank', 'due', 'balance', 'statement'].map(key => {
-      const labels = { custom: 'จัดเรียงเอง', bank: 'ธนาคาร', due: 'วันครบกำหนด', balance: 'ยอดค้าง', statement: 'วันตัดรอบ' };
+      const meta = { custom: ['grip-vertical', 'จัดเรียงเอง'], bank: ['landmark', 'เรียงตามธนาคาร'], due: ['calendar-clock', 'เรียงตามวันครบกำหนด'], balance: ['banknote', 'เรียงตามยอดค้าง'], statement: ['receipt', 'เรียงตามวันตัดรอบ'] }[key];
       const isActive = this.sortBy === key;
       return `
-                   <button onclick="CreditCardsPage.setSort('${key}')"
-                     class="px-3 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap
-                     ${isActive ? 'bg-blue-500 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">
-                     ${labels[key]}
+                   <button onclick="CreditCardsPage.setSort('${key}')" title="${meta[1]}" aria-label="${meta[1]}"
+                     class="w-8 h-8 rounded-full flex items-center justify-center transition-all
+                     ${isActive ? 'bg-blue-500 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'}">
+                     <i data-lucide="${meta[0]}" class="w-4 h-4"></i>
                    </button>
                  `;
     }).join('')}
-               <button onclick="CreditCardsPage.toggleOrder()"
-                 class="ml-1 p-2 bg-white rounded-full border border-slate-200 shadow-sm text-slate-500 hover:text-blue-500 transition-colors">
+               <button onclick="CreditCardsPage.toggleOrder()" title="${this.sortOrder === 'asc' ? 'น้อยไปมาก' : 'มากไปน้อย'}" aria-label="สลับลำดับการเรียง"
+                 class="w-8 h-8 rounded-full flex items-center justify-center border-l border-slate-200 text-slate-500 hover:text-blue-500 transition-colors">
                  <i data-lucide="${this.sortOrder === 'asc' ? 'sort-asc' : 'sort-desc'}" class="w-4 h-4"></i>
                </button>
+               </div>
                ${hiddenCount > 0 ? `
-                 <label class="ml-2 flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200 shadow-sm cursor-pointer select-none whitespace-nowrap"
-                        title="สลับแสดงบัตร Normal / Hidden">
-                   <span class="text-xs font-medium ${this.showHidden ? 'text-slate-400' : 'text-blue-600'}">Normal</span>
-                   <input type="checkbox" class="sr-only peer" ${this.showHidden ? 'checked' : ''} onchange="CreditCardsPage.toggleHidden()">
-                   <span class="relative w-9 h-5 rounded-full bg-slate-300 peer-checked:bg-blue-500 transition-colors
-                                after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:rounded-full after:bg-white after:shadow
-                                after:transition-transform peer-checked:after:translate-x-4"></span>
-                   <span class="text-xs font-medium ${this.showHidden ? 'text-blue-600' : 'text-slate-400'}">Hidden (${hiddenCount})</span>
-                 </label>
+                 <div class="flex items-center gap-1 p-1 rounded-full bg-white border border-slate-200 shadow-sm">
+                   <button onclick="if (CreditCardsPage.showHidden) CreditCardsPage.toggleHidden()" title="บัตร Normal" aria-label="แสดงบัตร Normal"
+                     class="w-8 h-8 rounded-full flex items-center justify-center transition-all ${this.showHidden ? 'text-slate-500 hover:bg-slate-100' : 'bg-blue-500 text-white shadow-sm'}">
+                     <i data-lucide="eye" class="w-4 h-4"></i>
+                   </button>
+                   <button onclick="if (!CreditCardsPage.showHidden) CreditCardsPage.toggleHidden()" title="บัตร Hidden (${hiddenCount})" aria-label="แสดงบัตร Hidden"
+                     class="h-8 pl-2 pr-2.5 rounded-full flex items-center gap-1 text-xs font-bold transition-all ${this.showHidden ? 'bg-blue-500 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'}">
+                     <i data-lucide="eye-off" class="w-4 h-4"></i>${hiddenCount}
+                   </button>
+                 </div>
                ` : ''}
             </div>
 
@@ -145,24 +148,25 @@ const CreditCardsPage = {
   _renderCard(card) {
     const balance = Math.abs(parseFloat(card.accounts?.balance || 0));
     const color = card.use_account !== 1 ? '#9ca3af' : this._getAutoBankColor(card.bank_name, card.accounts?.color);
+    const tone = cardTone(color);
     const cycle = this._cycle(card);
     const urgent = cycle && cycle.daysLeft < 7;
     const dueText = cycle
-      ? `ครบกำหนด ${this._mdy(cycle.bill)} <span class="ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${urgent ? 'bg-red-600 text-white shadow' : 'bg-white/25'}">${cycle.daysLeft === 0 ? 'วันนี้' : `อีก ${cycle.daysLeft} วัน`}</span>`
+      ? `ครบกำหนด ${this._mdy(cycle.bill)} <span class="ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${urgent ? 'bg-red-600 text-white shadow' : tone.chip}">${cycle.daysLeft === 0 ? 'วันนี้' : `อีก ${cycle.daysLeft} วัน`}</span>`
       : 'ตัดอัตโนมัติ';
     const btn = (fn, icon, label) => `
       <button onclick="event.stopPropagation(); CreditCardsPage.${fn}" title="${label}" aria-label="${label}"
-        class="w-10 h-10 rounded-xl bg-white/20 hover:bg-white/35 flex items-center justify-center transition-colors">
-        <i data-lucide="${icon}" class="w-5 h-5 text-white"></i>
+        class="w-8 h-8 rounded-lg ${tone.btn} flex items-center justify-center transition-colors">
+        <i data-lucide="${icon}" class="w-4 h-4"></i>
       </button>`;
 
     return `
       <div onclick="CreditCardsPage.viewTransactions('${card.account_id}')"
-        class="rounded-2xl px-5 py-4 text-white shadow-md cursor-pointer transition-transform hover:scale-[1.01]"
+        class="rounded-2xl px-4 py-3 ${tone.text} shadow-md cursor-pointer transition-transform hover:scale-[1.01]"
         style="background: linear-gradient(135deg, ${color}, ${color}EE)">
         <div class="flex items-start justify-between gap-3">
           <h3 class="text-lg font-bold leading-snug break-words min-w-0 flex items-center gap-2">
-            <i data-lucide="credit-card" class="w-4 h-4 opacity-80 shrink-0"></i>${SettingsPage.esc(card.bank_name)}
+            ${BankBrand.badge(card.bank_name, { icon: 'credit-card' })}<span class="min-w-0">${SettingsPage.esc(card.bank_name)}</span>
           </h3>
           <p class="text-lg font-bold font-number whitespace-nowrap" title="ยอดค้างชำระ">${Format.money(balance)}</p>
         </div>

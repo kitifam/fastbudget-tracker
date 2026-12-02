@@ -258,8 +258,8 @@ const BudgetsPage = {
       return DB._query(sql, p)[0].v;
     },
 
-    _budgetRows() {
-      const [y, m] = this._budgetMonth();
+    _budgetRows(ym = this._budgetMonth()) {
+      const [y, m] = ym;
       const start = new Date(y, m, 1), end = new Date(y, m + 1, 0);
       const fromMs = DB._dateToStartMs(DB._msToDate(start.getTime()));
       const toMs = DB._dateToEndMs(DB._msToDate(end.getTime()));
@@ -294,7 +294,7 @@ const BudgetsPage = {
         </div>`;
     },
 
-    _renderBudgetRow(b, index, today) {
+    _renderBudgetRow(b, index, today, onclick = `BudgetsPage.openBudgetOptions(${index})`) {
       const limit = b.limit;
       const pct = limit > 0 ? Math.round((b.spent / limit) * 100) : 0;
       const tone = pct > 100 ? { bar: '#f44336', text: 'text-[#e53935]' }
@@ -308,7 +308,7 @@ const BudgetsPage = {
       const iconColor = b.cats ? TransactionsPage._categoryColor(b.icon) : '#f5b942';
       const icon = b.cats ? TransactionsPage._safeIcon(b.icon || 'tag') : 'chart-pie';
       return `
-        <button onclick="BudgetsPage.openBudgetOptions(${index})" class="w-full text-left px-5 py-4 hover:bg-slate-50 transition-colors">
+        <button onclick="${onclick}" class="w-full text-left px-5 py-4 hover:bg-slate-50 transition-colors">
           <p class="text-xl font-bold text-slate-800 mb-1">${this._esc(b.title)}${b.account ? ` <span class="text-base font-normal text-slate-500 ml-2">(${this._esc(b.account)})</span>` : ''}</p>
           <div class="flex items-start gap-4">
             <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center shrink-0 shadow-sm" style="background:${iconColor};color:white">

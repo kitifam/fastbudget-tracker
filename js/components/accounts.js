@@ -22,6 +22,7 @@ const AccountsPage = {
     // Split visible (use_account=1) and hidden (use_account=2)
     const visibleAccounts = bankAccounts.filter(a => a.use_account === 1);
     const hiddenAccounts  = bankAccounts.filter(a => a.use_account !== 1);
+    if (!hiddenAccounts.length) this.showHidden = false;
 
     // Show either Normal or Hidden accounts; the summary totals follow what is shown
     const shown = this.showHidden ? hiddenAccounts : visibleAccounts;
@@ -64,33 +65,35 @@ const AccountsPage = {
           ${this._renderSummary()}
 
           <div class="flex flex-col gap-4 mb-6">
-            <div class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-               <span class="text-[10px] font-bold text-slate-400 uppercase whitespace-nowrap">เรียงตาม:</span>
+            <div class="flex items-center justify-between gap-2">
+               <div class="flex items-center gap-1 p-1 rounded-full bg-white border border-slate-200 shadow-sm">
                ${['custom', 'name', 'balance', 'type'].map(key => {
-      const labels = { custom: 'จัดเรียงเอง', name: 'ชื่อบัญชี', balance: 'ยอดเงิน', type: 'ประเภท' };
+      const meta = { custom: ['grip-vertical', 'จัดเรียงเอง'], name: ['arrow-down-a-z', 'เรียงตามชื่อบัญชี'], balance: ['banknote', 'เรียงตามยอดเงิน'], type: ['layers', 'เรียงตามประเภท'] }[key];
       const isActive = this.sortBy === key;
       return `
-                   <button onclick="AccountsPage.setSort('${key}')"
-                     class="px-3 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap
-                     ${isActive ? 'bg-blue-500 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">
-                     ${labels[key]}
+                   <button onclick="AccountsPage.setSort('${key}')" title="${meta[1]}" aria-label="${meta[1]}"
+                     class="w-8 h-8 rounded-full flex items-center justify-center transition-all
+                     ${isActive ? 'bg-blue-500 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'}">
+                     <i data-lucide="${meta[0]}" class="w-4 h-4"></i>
                    </button>
                  `;
     }).join('')}
-               <button onclick="AccountsPage.toggleOrder()"
-                 class="ml-1 p-2 bg-white rounded-full border border-slate-200 shadow-sm text-slate-500 hover:text-blue-500 transition-colors">
+               <button onclick="AccountsPage.toggleOrder()" title="${this.sortOrder === 'asc' ? 'น้อยไปมาก' : 'มากไปน้อย'}" aria-label="สลับลำดับการเรียง"
+                 class="w-8 h-8 rounded-full flex items-center justify-center border-l border-slate-200 text-slate-500 hover:text-blue-500 transition-colors">
                  <i data-lucide="${this.sortOrder === 'asc' ? 'sort-asc' : 'sort-desc'}" class="w-4 h-4"></i>
                </button>
+               </div>
                ${hiddenCount > 0 ? `
-                 <label class="ml-2 flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200 shadow-sm cursor-pointer select-none whitespace-nowrap"
-                        title="สลับแสดงบัญชี Normal / Hidden">
-                   <span class="text-xs font-medium ${this.showHidden ? 'text-slate-400' : 'text-blue-600'}">Normal</span>
-                   <input type="checkbox" class="sr-only peer" ${this.showHidden ? 'checked' : ''} onchange="AccountsPage.toggleHidden()">
-                   <span class="relative w-9 h-5 rounded-full bg-slate-300 peer-checked:bg-blue-500 transition-colors
-                                after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:rounded-full after:bg-white after:shadow
-                                after:transition-transform peer-checked:after:translate-x-4"></span>
-                   <span class="text-xs font-medium ${this.showHidden ? 'text-blue-600' : 'text-slate-400'}">Hidden (${hiddenCount})</span>
-                 </label>
+                 <div class="flex items-center gap-1 p-1 rounded-full bg-white border border-slate-200 shadow-sm">
+                   <button onclick="if (AccountsPage.showHidden) AccountsPage.toggleHidden()" title="บัญชี Normal" aria-label="แสดงบัญชี Normal"
+                     class="w-8 h-8 rounded-full flex items-center justify-center transition-all ${this.showHidden ? 'text-slate-500 hover:bg-slate-100' : 'bg-blue-500 text-white shadow-sm'}">
+                     <i data-lucide="eye" class="w-4 h-4"></i>
+                   </button>
+                   <button onclick="if (!AccountsPage.showHidden) AccountsPage.toggleHidden()" title="บัญชี Hidden (${hiddenCount})" aria-label="แสดงบัญชี Hidden"
+                     class="h-8 pl-2 pr-2.5 rounded-full flex items-center gap-1 text-xs font-bold transition-all ${this.showHidden ? 'bg-blue-500 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'}">
+                     <i data-lucide="eye-off" class="w-4 h-4"></i>${hiddenCount}
+                   </button>
+                 </div>
                ` : ''}
             </div>
 
@@ -181,26 +184,29 @@ const AccountsPage = {
     const balance = parseFloat(account.balance) || 0;
     const hidden = account.use_account === 2;
     const themeColor = hidden ? '#9ca3af' : this._getAutoBankColor(account.name, account.color, account.type);
+    const tone = cardTone(themeColor);
     const btn = (fn, icon, label) => `
       <button onclick="event.stopPropagation(); ${fn}" title="${label}" aria-label="${label}"
-        class="w-11 h-11 rounded-xl bg-white/20 hover:bg-white/35 flex items-center justify-center transition-colors">
-        <i data-lucide="${icon}" class="w-5 h-5 text-white"></i>
+        class="w-8 h-8 rounded-lg ${tone.btn} flex items-center justify-center transition-colors">
+        <i data-lucide="${icon}" class="w-4 h-4"></i>
       </button>`;
     return `
       <div onclick="AccountsPage.openAccountTx('${account.id}')"
-        class="rounded-2xl px-5 py-4 text-white shadow-md cursor-pointer transition-transform hover:scale-[1.01]"
+        class="rounded-2xl px-4 py-3 ${tone.text} shadow-md cursor-pointer transition-transform hover:scale-[1.01]"
         style="background: linear-gradient(135deg, ${themeColor}, ${themeColor}CC)">
         <div class="flex items-start justify-between gap-3">
-          <h3 class="text-xl font-medium leading-snug break-words min-w-0">${SettingsPage.esc(account.name)}</h3>
-          <p class="text-xl font-bold font-number whitespace-nowrap">${this._money(balance)}</p>
+          <h3 class="text-lg font-medium leading-snug break-words min-w-0 flex items-center gap-2">
+            ${BankBrand.badge(account.name, { icon: account.type === 'cash' ? 'banknote' : 'landmark' })}<span class="min-w-0">${SettingsPage.esc(account.name)}</span>
+          </h3>
+          <p class="text-lg font-bold font-number whitespace-nowrap">${this._money(balance)}</p>
         </div>
-        <div class="flex items-center justify-between gap-3 mt-3">
-          <label onclick="event.stopPropagation()" class="flex items-center gap-3 cursor-pointer select-none">
-            <span class="text-base opacity-80 w-14">${hidden ? 'Hidden' : 'Normal'}</span>
+        <div class="flex items-center justify-between gap-3 mt-2">
+          <label onclick="event.stopPropagation()" class="flex items-center gap-2 cursor-pointer select-none">
+            <span class="text-[11px] opacity-70 w-10">${hidden ? 'Hidden' : 'Normal'}</span>
             <input type="checkbox" class="sr-only peer" ${hidden ? 'checked' : ''} onchange="AccountsPage.toggleHiddenStatus('${account.id}', this.checked)">
-            <span class="relative w-11 h-6 rounded-full bg-white/30 peer-checked:bg-white/70 transition-colors
-                         after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white after:shadow
-                         after:transition-transform peer-checked:after:translate-x-5"></span>
+            <span class="relative w-8 h-[18px] rounded-full ${tone.track} transition-colors
+                         after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-3.5 after:h-3.5 after:rounded-full after:bg-white after:shadow
+                         after:transition-transform peer-checked:after:translate-x-3.5"></span>
           </label>
           <div class="flex items-center gap-2">
             ${btn(`AccountsPage.transferFrom('${account.id}')`, 'arrow-right-left', 'Transfer between accounts')}

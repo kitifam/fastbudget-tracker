@@ -187,7 +187,7 @@ const SummaryPage = {
     return rows.map(r => {
       const signed = r.i_e === 1 ? r.value : -r.value;
       return `
-        <div class="flex items-center gap-3 pl-3 py-2">
+        <div onclick="SummaryPage.editTx(${r._id})" class="flex items-center gap-3 pl-3 py-2 cursor-pointer hover:bg-slate-50">
           ${this._icon(this._iconFor(r.category, r.i_e), 16)}
           <div class="flex-1 min-w-0">
             <p class="text-lg text-slate-800 truncate">${this._esc(r.category)}</p>
@@ -319,6 +319,13 @@ const SummaryPage = {
   async setSearch(value) {
     this.views[this.views.length - 1].search = value;
     await this.refresh();
+  },
+
+  async editTx(id) {
+    await TransactionsPage._ensureLookups();
+    const { data } = await DB.getTransactions(null, { id, limit: 1 });
+    if (!data?.length) return Toast.show('ไม่พบรายการ', 'error');
+    TransactionsPage._renderFullForm(TransactionsPage._toFormModel(data[0]));
   },
 
   async refresh() {

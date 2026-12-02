@@ -8,10 +8,16 @@ const InvestmentsPage = {
   sortBy: 'custom',
   sortOrder: 'asc',
   activeFilter: 'all', // 'all', 'mutual_fund', 'stock', 'gold'
+  showHidden: false,
   navData: {},
   navFetchState: { loading: false, results: [], failed: [] },
 
   // ===== NAV FETCHING =====
+
+  // /api/nav only exists on Vercel; when testing on localhost use the deployed one
+  _navApi() {
+    return ['127.0.0.1', 'localhost'].includes(location.hostname) ? 'https://fastbudget-tracker.vercel.app' : '';
+  },
 
   async fetchNAV() {
     if (!window.FUND_ACCOUNTS) return;
@@ -31,7 +37,7 @@ const InvestmentsPage = {
     if (!fundAccounts.length) return {};
     const keys = fundAccounts.map(f => encodeURIComponent(f.navKey)).join(',');
     try {
-      const res = await fetch(`/api/nav?funds=${keys}`);
+      const res = await fetch(`${this._navApi()}/api/nav?funds=${keys}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await res.json();
     } catch {
@@ -44,7 +50,7 @@ const InvestmentsPage = {
     const result = {};
     const tickers = stockAccounts.map(s => encodeURIComponent(s.ticker)).join(',');
     try {
-      const res = await fetch(`/api/nav?tickers=${tickers}`);
+      const res = await fetch(`${this._navApi()}/api/nav?tickers=${tickers}`);
       const json = await res.json();
       for (const s of stockAccounts) {
         const entry = json[s.ticker];
@@ -91,7 +97,7 @@ const InvestmentsPage = {
       const tickers = stockAccounts.map(s => encodeURIComponent(s.ticker)).join(',');
       let tickerResult = {};
       try {
-        const res = await fetch(`/api/nav?tickers=${tickers}`);
+        const res = await fetch(`${this._navApi()}/api/nav?tickers=${tickers}`);
         tickerResult = await res.json();
       } catch {}
       for (const s of stockAccounts) {
@@ -157,7 +163,12 @@ const InvestmentsPage = {
     }
 
     // 1. เอาเฉพาะการลงทุน
-    this.accounts = rawAccounts.filter(a => ['investment', 'mutual_fund', 'stock', 'gold'].includes(a.type));
+    const investAccounts = rawAccounts.filter(a => ['investment', 'mutual_fund', 'stock', 'gold'].includes(a.type));
+    // Normal (use_account=1) or Hidden (use_account=2); the summary totals follow what is shown
+    const hiddenAccounts = investAccounts.filter(a => a.use_account !== 1);
+    if (!hiddenAccounts.length) this.showHidden = false;
+    this.accounts = this.showHidden ? hiddenAccounts : investAccounts.filter(a => a.use_account === 1);
+    const hiddenCount = hiddenAccounts.length;
 
     this._loadNavFromCache();
     // 2. populate investments[0] จาก navData ที่ cache ไว้ (user กด "อัปเดตราคา" เพื่อ fetch ใหม่)
@@ -262,24 +273,36 @@ const InvestmentsPage = {
 
           <!-- Header Toolbar -->
           <div class="flex flex-col gap-4 mb-6">
-            <div class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-               <span class="text-[10px] font-bold text-slate-400 uppercase whitespace-nowrap">เรียงตาม:</span>
+            <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1 p-1 rounded-full bg-white border border-slate-200 shadow-sm">
                ${['custom', 'name', 'balance', 'type'].map(key => {
-      const labels = { custom: 'จัดเรียงเอง', name: 'ชื่อบัญชี', balance: 'มูลค่ารวม', type: 'ประเภท' };
+      const meta = { custom: ['grip-vertical', 'จัดเรียงเอง'], name: ['arrow-down-a-z', 'เรียงตามชื่อบัญชี'], balance: ['banknote', 'เรียงตามมูลค่ารวม'], type: ['layers', 'เรียงตามประเภท'] }[key];
       const isActive = this.sortBy === key;
       return `
-                   <button onclick="InvestmentsPage.setSort('${key}')"
-                     class="px-3 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap
-                     ${isActive ? 'bg-blue-500 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">
-                     ${labels[key]}
+                   <button onclick="InvestmentsPage.setSort('${key}')" title="${meta[1]}" aria-label="${meta[1]}"
+                     class="w-8 h-8 rounded-full flex items-center justify-center transition-all
+                     ${isActive ? 'bg-blue-500 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'}">
+                     <i data-lucide="${meta[0]}" class="w-4 h-4"></i>
                    </button>
                  `;
     }).join('')}
-               
-               <button onclick="InvestmentsPage.toggleOrder()" 
-                 class="ml-1 p-2 bg-white rounded-full border border-slate-200 shadow-sm text-slate-500 hover:text-blue-500 transition-colors">
+               <button onclick="InvestmentsPage.toggleOrder()" title="${this.sortOrder === 'asc' ? 'น้อยไปมาก' : 'มากไปน้อย'}" aria-label="สลับลำดับการเรียง"
+                 class="w-8 h-8 rounded-full flex items-center justify-center border-l border-slate-200 text-slate-500 hover:text-blue-500 transition-colors">
                  <i data-lucide="${this.sortOrder === 'asc' ? 'sort-asc' : 'sort-desc'}" class="w-4 h-4"></i>
                </button>
+            </div>
+               ${hiddenCount > 0 ? `
+                 <div class="flex items-center gap-1 p-1 rounded-full bg-white border border-slate-200 shadow-sm">
+                   <button onclick="if (InvestmentsPage.showHidden) InvestmentsPage.toggleHidden()" title="บัญชี Normal" aria-label="แสดงบัญชี Normal"
+                     class="w-8 h-8 rounded-full flex items-center justify-center transition-all ${this.showHidden ? 'text-slate-500 hover:bg-slate-100' : 'bg-blue-500 text-white shadow-sm'}">
+                     <i data-lucide="eye" class="w-4 h-4"></i>
+                   </button>
+                   <button onclick="if (!InvestmentsPage.showHidden) InvestmentsPage.toggleHidden()" title="บัญชี Hidden (${hiddenCount})" aria-label="แสดงบัญชี Hidden"
+                     class="h-8 pl-2 pr-2.5 rounded-full flex items-center gap-1 text-xs font-bold transition-all ${this.showHidden ? 'bg-blue-500 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'}">
+                     <i data-lucide="eye-off" class="w-4 h-4"></i>${hiddenCount}
+                   </button>
+                 </div>
+               ` : ''}
             </div>
 
             <div class="flex items-center justify-between">
@@ -387,6 +410,7 @@ const InvestmentsPage = {
     const inv = account.investments?.[0];
     const fundCfg = window.FUND_ACCOUNTS?.find(f => f.name === account.name);
     const themeColor = account.use_account === 2 ? '#9ca3af' : (fundCfg?.color ?? this._getAutoBankColor(account.name, account.color, account.type));
+    const tone = cardTone(themeColor);
     const hasFundData = account._hasLots || !!inv?.units;
     const editNavKey = fundCfg?.navKey ?? fundCfg?.ticker;
     const currentNav = editNavKey ? this.navData[editNavKey] : null;
@@ -397,32 +421,47 @@ const InvestmentsPage = {
     const profitPct = invested > 0 ? (profit / invested) * 100 : 0;
     const hasChange = invested > 0 && Math.abs(profit) > 0.01;
     const unitLabel = account.type === 'stock' ? 'หุ้น' : 'หน่วย';
-    const units = inv?.units != null
-      ? ` · ${inv.units.toLocaleString('th-TH', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ${unitLabel}` : '';
+    const unitsText = inv?.units != null
+      ? inv.units.toLocaleString('th-TH', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) : null;
+    const icon = (name, cls = 'w-3 h-3') => `<i data-lucide="${name}" class="${cls} shrink-0"></i>`;
     const profitHtml = hasChange
-      ? `<span class="font-bold ${profit >= 0 ? 'text-emerald-200' : 'text-red-200'}">${profit >= 0 ? '▲' : '▼'} ${Format.money(Math.abs(profit))} (${profitPct.toFixed(2)}%)</span>`
-      : `<span class="opacity-60">${currentNav?.nav ? 'ไม่มีการเปลี่ยนแปลง' : 'ยังไม่อัปเดตราคา'}</span>`;
+      ? `<span class="font-bold ${profit >= 0 ? tone.up : tone.down}">${profit >= 0 ? '▲' : '▼'} ${Format.money(Math.abs(profit))} (${profitPct.toFixed(2)}%)</span>`
+      : currentNav?.nav
+        ? `<span class="opacity-60 inline-flex items-center gap-1" title="ไม่มีการเปลี่ยนแปลง">${icon('minus')}0.00%</span>`
+        : `<span class="opacity-60 inline-flex items-center gap-1" title="ยังไม่อัปเดตราคา">${icon('alert-circle')}ยังไม่อัปเดต</span>`;
+    const navDate = currentNav?.date
+      ? `<span class="opacity-60 inline-flex items-center gap-1" title="NAV ${currentNav.date}">${icon('calendar')}${currentNav.date.slice(5)}</span>` : '';
     const clickFn = hasFundData ? `openLotModal(${account.id})` : account._hasBonds ? `openBondModal(${account.id})` : `viewTransactions('${account.id}')`;
     const btn = (fn, icon, label) => `
       <button onclick="event.stopPropagation(); InvestmentsPage.${fn}" title="${label}" aria-label="${label}"
-        class="w-10 h-10 rounded-xl bg-white/20 hover:bg-white/35 flex items-center justify-center transition-colors">
-        <i data-lucide="${icon}" class="w-5 h-5 text-white"></i>
+        class="w-8 h-8 rounded-lg ${tone.btn} flex items-center justify-center transition-colors">
+        <i data-lucide="${icon}" class="w-4 h-4"></i>
       </button>`;
 
     return `
       <div onclick="InvestmentsPage.${clickFn}"
-        class="rounded-2xl px-5 py-4 text-white shadow-md cursor-pointer transition-transform hover:scale-[1.01]"
+        class="rounded-2xl px-4 py-3 ${tone.text} shadow-md cursor-pointer transition-transform hover:scale-[1.01]"
         style="background: linear-gradient(135deg, ${themeColor}, ${themeColor}CC)">
         <div class="flex items-start justify-between gap-3">
           <h3 class="text-lg font-medium leading-snug break-words min-w-0 flex items-center gap-2">
-            <i data-lucide="${this._getTypeIcon(account.type)}" class="w-4 h-4 opacity-80 shrink-0"></i>${account.name}
+            ${BankBrand.badge(account.name, { fundCode: fundCfg?.navKey, icon: this._getTypeIcon(account.type) })}<span class="min-w-0">${account.name}</span>
           </h3>
           <p class="text-lg font-bold font-number whitespace-nowrap">${Format.money(current)}</p>
         </div>
+        <div class="flex items-center justify-end gap-2 text-xs leading-relaxed mt-0.5">
+          ${profitHtml}${navDate}
+        </div>
         <div class="flex items-center justify-between gap-3 mt-2">
-          <div class="min-w-0 text-xs leading-relaxed">
-            <p class="opacity-80 truncate">ลงทุน ${Format.money(invested)}${units}</p>
-            <p class="truncate">${profitHtml}${currentNav?.date ? `<span class="opacity-60"> · NAV ${currentNav.date}</span>` : ''}</p>
+          <label onclick="event.stopPropagation()" class="flex items-center gap-2 cursor-pointer select-none shrink-0">
+            <span class="text-[11px] opacity-70 w-10">${account.use_account === 2 ? 'Hidden' : 'Normal'}</span>
+            <input type="checkbox" class="sr-only peer" ${account.use_account === 2 ? 'checked' : ''} onchange="InvestmentsPage.toggleHiddenStatus('${account.id}', this.checked)">
+            <span class="relative w-8 h-[18px] rounded-full ${tone.track} transition-colors
+                         after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-3.5 after:h-3.5 after:rounded-full after:bg-white after:shadow
+                         after:transition-transform peer-checked:after:translate-x-3.5"></span>
+          </label>
+          <div class="flex-1 min-w-0 flex flex-col items-center text-xs leading-snug opacity-85">
+            <span class="inline-flex items-center gap-1 whitespace-nowrap" title="ลงทุน ${Format.money(invested)}">${icon('wallet')}${Format.money(invested)}</span>
+            ${unitsText ? `<span class="inline-flex items-center gap-1 whitespace-nowrap" title="${unitsText} ${unitLabel}">${icon('layers')}${unitsText}</span>` : ''}
           </div>
           <div class="flex items-center gap-2 shrink-0">
             ${editNavKey ? btn(`openManualPriceEdit(${account.id})`, 'pencil-line', 'แก้ไขราคา / NAV') : ''}
@@ -772,6 +811,17 @@ const InvestmentsPage = {
   },
 
   async deleteAccount(id) { await DB.deleteAccount(id); this.closeModal(); await this.refresh(); },
+
+  toggleHidden() { this.showHidden = !this.showHidden; this.refresh(); },
+
+  async toggleHiddenStatus(id, hidden) {
+    const row = DB.getManageAccounts().find(a => String(a.id) === String(id));
+    if (!row) return Toast.show('ไม่พบบัญชี', 'error');
+    const { error } = await DB.saveAccount({ id: row.id, name: row.name, initial_funds: row.initial_funds, notes: row.notes || '', use_account: hidden ? 2 : 1 });
+    if (error) Toast.show(error.message, 'error');
+    else Toast.show(hidden ? 'ซ่อนบัญชีแล้ว' : 'แสดงบัญชีแล้ว', 'success');
+    await this.refresh();
+  },
 
   setSort(val) { if (this.sortBy === val) return this.toggleOrder(); this.sortBy = val; this.refresh(); },
   toggleOrder() { this.sortOrder = this.sortOrder === 'asc' ? 'desc' : 'asc'; this.refresh(); },
