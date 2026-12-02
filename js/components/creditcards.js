@@ -663,14 +663,7 @@ const CreditCardsPage = {
   async viewTransactions(cardId) {
     // Filter transactions by credit card name (credit cards are not in the account table)
     const card = this._allCards.find(c => String(c.id) === String(cardId) || String(c.account_id) === String(cardId));
-    if (typeof TransactionsPage !== 'undefined') {
-      const now = new Date();
-      TransactionsPage.resetContextFilters({
-        search: card ? card.bank_name : '',
-        period: 'months', selectedYear: now.getFullYear(), selectedMonth: now.getMonth(), selectedDay: now.getDate()
-      });
-    }
-    navigate('transactions');
+    if (card) TransactionsPage.openCardView(card);
   },
 
   // ===== PAYMENT MODAL =====

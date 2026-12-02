@@ -879,10 +879,21 @@ const DB = {
     if (!window.sb) return { error: { message: 'ยังไม่ได้เชื่อมต่อ Supabase' } };
     return window.sb.from('bill_reminder').delete().eq('id', id);
   },
+  // Net of a card's own income and expenses between two days (card payments left out); an expense-only statement is negative
+  getCardPeriodNet(cardName, fromDate, toDate) {
+    const ph = this.TRANSFER_CATEGORIES.map(() => '?').join(',');
+    const row = this._queryOne(
+      `SELECT COALESCE(SUM(CASE WHEN i_e = 1 THEN value ELSE -value END), 0) AS net FROM income_or_expense
+       WHERE account = ? AND i_e IN (0, 1) AND COALESCE(used, 1) != 0 AND category NOT IN (${ph}) AND date >= ? AND date <= ?`,
+      [cardName, ...this.TRANSFER_CATEGORIES, this._dateToStartMs(fromDate), this._dateToEndMs(toDate)]);
+    return row ? row.net : 0;
+  },
   // dates (YYYY-MM-DD) of transfers made to a credit card since the given day
   getCardPaymentDates(cardName, sinceDate) {
-    const since = this.toEntryMs(sinceDate);
-    return this._query('SELECT date FROM income_or_expense WHERE i_e = 2 AND from_or_to = ? AND date >= ?', [cardName, since])
+    // A payment is stored as a pair of rows (see fb_save_transfer); the card's side is the income row (i_e = 1).
+    // The app's automatic "Monthly credit card bill" (CCARD_Monthly_Bill) is posted on the payment day whether or not the card was paid, so it does not count.
+    return this._query(`SELECT date FROM income_or_expense WHERE account = ? AND i_e = 1 AND category IN ('CCARD_Manual_Bill', 'Transfer between accounts') AND date >= ?`,
+      [cardName, this.toEntryMs(sinceDate)])
       .map(r => this._msToDate(r.date));
   },
 

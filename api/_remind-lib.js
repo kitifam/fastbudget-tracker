@@ -3,6 +3,9 @@ import fs from 'node:fs';
 
 export const OVERDUE_BILL_DAYS = 7;   // an unpaid stored bill is reminded for this many days after its date
 const PAGE = 1000;
+// CCARD_Monthly_Bill is posted automatically on the payment day whether or not the card was paid, so it is not a payment
+const PAYMENT_CATEGORIES = ['Transfer between accounts', 'CCARD_Manual_Bill'];
+const TRANSFER_CATEGORIES = ['Transfer between accounts', 'CCARD_Manual_Bill', 'CCARD_Monthly_Bill'];
 
 export function loadBillRules() {
   const src = fs.readFileSync(new URL('../js/bill-rules.js', import.meta.url), 'utf8');
@@ -26,7 +29,8 @@ const when = left => left === 0 ? 'วันนี้' : left === 1 ? 'พรุ
 
 export function digest(due) {
   if (!due.length) return null;
-  const lines = due.slice(0, 5).map(i => `${i.name}: ${when(i.left)}`);
+  const money = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const lines = due.slice(0, 5).map(i => `${i.name}: ${when(i.left)}${i.amount > 0 ? ` ฿${money(i.amount)}` : ''}`);
   if (due.length > 5) lines.push(`และอีก ${due.length - 5} รายการ`);
   return { title: `FastBudget: ${due.length} รายการใกล้ครบกำหนด`, body: lines.join('\n'), url: './dashboard.html#bills' };
 }
@@ -50,20 +54,30 @@ async function cardOutstanding(sb, uid, card, cutoffs) {
   return rows.reduce((s, r) => s + (r.value || 0), 0);
 }
 
+// Net of a card's own income and expenses in a statement period (card payments left out), as the Credit Cards page counts it
+async function statementNet(sb, uid, name, period) {
+  const from = Date.parse(`${period.start}T00:00:00+07:00`), to = Date.parse(`${period.end}T23:59:59.999+07:00`);
+  const rows = await fetchAll(() => sb.from('income_or_expense').select('i_e,value,used,category').eq('user_id', uid).is('deleted_at', null)
+    .eq('account', name).in('i_e', [0, 1]).gte('date', from).lte('date', to).order('_id'));
+  return rows.filter(r => r.used !== 0 && !TRANSFER_CATEGORIES.includes(r.category))
+    .reduce((s, r) => s + (r.i_e === 1 ? r.value : -r.value), 0);
+}
+
 export async function collectItems(sb, uid, today, R) {
   const items = [];
   const bills = await fetchAll(() => sb.from('bill_reminder').select('*').eq('user_id', uid).order('id'));
-  for (const b of bills) items.push({ name: b.name, date: b.next_date, source: 'bill', daysBefore: b.days_before });
+  for (const b of bills) items.push({ name: b.name, date: b.next_date, source: 'bill', daysBefore: b.days_before, amount: Number(b.amount) || 0 });
 
-  const cards = await fetchAll(() => sb.from('credit_cards').select('name,payment_day,value').eq('user_id', uid).is('deleted_at', null)
+  const cards = await fetchAll(() => sb.from('credit_cards').select('name,payment_day,starting_day,value').eq('user_id', uid).is('deleted_at', null)
     .eq('use_account', 1).gt('payment_day', 0).order('_id'));
   if (!cards.length) return items;
 
   const since = Date.parse(`${today}T00:00:00Z`) - 70 * 86400000;
-  const transfers = await fetchAll(() => sb.from('income_or_expense').select('from_or_to,date').eq('user_id', uid).is('deleted_at', null)
-    .eq('i_e', 2).gte('date', since).order('_id'));
+  // A payment is a pair of rows; the card's side is the income row (i_e = 1) in a transfer category
+  const transfers = await fetchAll(() => sb.from('income_or_expense').select('account,date').eq('user_id', uid).is('deleted_at', null)
+    .eq('i_e', 1).in('category', PAYMENT_CATEGORIES).gte('date', since).order('_id'));
   const paid = new Map();
-  for (const t of transfers) paid.set(t.from_or_to, [...(paid.get(t.from_or_to) || []), bkkDate(t.date)]);
+  for (const t of transfers) paid.set(t.account, [...(paid.get(t.account) || []), bkkDate(t.date)]);
 
   const marks = await fetchAll(() => sb.from('income_or_expense').select('account,date').eq('user_id', uid).is('deleted_at', null)
     .ilike('notes', '%--cutoff%').order('_id'));
@@ -73,7 +87,11 @@ export async function collectItems(sb, uid, today, R) {
   for (const card of cards) {
     const owed = await cardOutstanding(sb, uid, card, cutoffs);
     const date = R.cardReminderDate(card.payment_day, today, owed, paid.get(card.name) || []);
-    if (date) items.push({ name: card.name, date, source: 'card', daysBefore: 0 });
+    if (!date) continue;
+    // the amount is what the statement closed before this due date came to; nothing to pay means no reminder
+    const period = R.statementForDue(card.starting_day > 0 ? card.starting_day : 1, date);
+    const amount = Math.max(0, -await statementNet(sb, uid, card.name, period));
+    if (amount > 0) items.push({ name: card.name, date, source: 'card', daysBefore: 0, amount });
   }
   return items;
 }

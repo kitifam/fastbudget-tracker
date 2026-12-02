@@ -15,6 +15,7 @@
 ## Preferences
 
 - Ask before committing to git
+- Every commit raises the minor version by one (v2.0 -> v2.1 -> v2.2 ...) until the user asks for a new major version (e.g. "change to v3.0"). Update in the same commit: `version` in js/config.js (and bump its `?v=` in dashboard.html), `<title>` in dashboard.html and index.html, `name` in manifest.webmanifest, `CACHE_NAME` in sw.js (vMAJOR.MINOR.0)
 - Prefer editing existing files over creating new ones
 - Run tests after making changes
 - Keep code simple — no over-engineering

@@ -86,8 +86,12 @@ const BillsPage = {
             const payments = DB.getCardPaymentDates(card.bank_name, BillRules.addDays(probe.prev, -BillRules.PAID_GRACE_DAYS));
             const date = BillRules.cardReminderDate(card.due_date, today, card.outstanding_balance, payments);
             if (!date) continue;
-            rows.push({ source: 'card', id: card.id, kind: 'card', name: card.bank_name, date, signed: 0, amount: 0, direction: 'expense',
-                        repeat: '1M', sub: 'ยอดแล้วแต่เดือน' });
+            // the amount is what the statement closed before this due date came to
+            const period = BillRules.statementForDue(card.statement_date > 0 ? card.statement_date : 1, date);
+            const amount = Math.max(0, -DB.getCardPeriodNet(card.bank_name, period.start, period.end));
+            if (amount <= 0) continue;
+            rows.push({ source: 'card', id: card.id, kind: 'card', name: card.bank_name, date, signed: -amount, amount, direction: 'expense',
+                        repeat: '1M', sub: '', caption: `รอบ ${period.start.slice(5).replace('-', '/')}-${period.end.slice(5).replace('-', '/')}` });
         }
         return rows;
     },
@@ -115,30 +119,37 @@ const BillsPage = {
         ${group.items.map(r => this._row(r)).join('')}`;
     },
 
+    // Red pill for bills due within a week or overdue, like the Credit Cards page
+    whenBadge(r, today = this.today) {
+        const urgent = BillRules.daysBetween(today, r.date) < 7;
+        return `<span class="ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${urgent ? 'bg-red-600 text-white shadow' : 'bg-slate-100 text-slate-600'}">${this.whenLabel(r, today)}</span>`;
+    },
+
     whenLabel(r, today = this.today) {
         const left = BillRules.daysBetween(today, r.date);
         return left === 0 ? 'วันนี้' : left > 0 ? `อีก ${left} วัน` : `เลย ${-left} วัน`;
     },
 
     amountText(r) {
-        return r.amount > 0 ? `${r.direction === 'income' ? '+' : ''}${this._money(r.amount)}` : '';
+        if (r.source === 'card') return this._money(-r.amount);   // what is owed shows as a negative amount
+        if (!(r.amount > 0)) return '';
+        return r.direction === 'income' ? `+${this._money(r.amount)}` : this._money(-r.amount);
     },
 
     _row(r) {
         const i = this.rows.indexOf(r);
-        const late = r.date < this.today;
-        const when = this.whenLabel(r);
         const amount = this.amountText(r);
         return `
         <div onclick="BillsPage.openOptions(${i})" class="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-slate-50 border-b border-slate-100">
           ${this._iconFor(r)}
           <div class="flex-1 min-w-0">
             <p class="text-lg text-slate-800 truncate">${this._esc(r.name)}</p>
-            <p class="text-sm ${late ? 'text-red-600' : 'text-slate-500'} truncate">${this._ymd(r.date)} · ${when}</p>
+            <p class="text-sm text-slate-500 truncate">${this._ymd(r.date)}${this.whenBadge(r)}</p>
           </div>
           <div class="text-right shrink-0">
             <p class="text-sm text-slate-400">${r.repeat ? `<i data-lucide="repeat" class="w-3 h-3 inline"></i> ${r.repeat}` : ''}</p>
-            <p class="font-bold ${r.direction === 'income' ? 'text-[#2e7d32]' : 'text-slate-800'}">${amount || `<span class="text-sm font-normal text-slate-500">${this._esc(r.sub)}</span>`}</p>
+            <p class="font-bold ${r.direction === 'income' ? 'text-[#2e7d32]' : 'text-red-600'}">${amount || `<span class="text-sm font-normal text-slate-500">${this._esc(r.sub)}</span>`}</p>
+            ${r.caption ? `<p class="text-xs text-slate-400">${r.caption}</p>` : ''}
           </div>
         </div>`;
     },
@@ -166,7 +177,8 @@ const BillsPage = {
         const paid = r.kind === 'alert' ? item('check', 'Done', `BillsPage.markPaid(${i})`)
             : item('check', r.source === 'card' ? 'Pay credit card' : 'Mark as paid', `BillsPage.markPaid(${i})`);
         const manage = r.source === 'card'
-            ? item('pencil', 'Edit credit card', `BillsPage.closeOverlay(); SettingsPage.openCardForm(${r.id})`)
+            ? item('pencil', 'Edit credit card', `BillsPage.closeOverlay(); SettingsPage.openCardForm(${r.id})`) +
+              item('list', 'View transactions', `BillsPage.viewCardTransactions(${i})`)
             : item('pencil', 'Edit bill', `BillsPage.openForm(${i})`) + item('trash-2', 'Delete bill', `BillsPage.confirmDelete(${i})`);
         this._overlay(`
           <div class="py-6">
@@ -174,6 +186,12 @@ const BillsPage = {
             <p class="text-center text-slate-500 mb-3">${this._ymd(r.date)}</p>
             ${paid}${manage}
           </div>`);
+    },
+
+    // The card's own transactions per statement period, like Fast Budget's Account transactions
+    viewCardTransactions(i) {
+        this.closeOverlay();
+        TransactionsPage.openCardView(this.cards.find(c => c.id === this.rows[i].id));
     },
 
     // ===== Mark as paid =====

@@ -174,13 +174,14 @@ window.TransactionsPage = {
                   <button onclick="TransactionsPage.goBack()" class="p-2 text-white hover:bg-white/10 rounded-full" aria-label="Back">
                     <i data-lucide="arrow-left" class="w-6 h-6"></i>
                   </button>` : ''}
-                <h1 class="text-white text-xl font-medium">Transactions</h1>
+                <h1 class="text-white text-xl font-medium">${this.filters.cycle ? 'Account transactions' : 'Transactions'}</h1>
               </div>
               <div id="tx-header-actions" class="flex items-center gap-1">${this._renderHeaderActions()}</div>
             </div>
             ${this._renderPeriodBar()}
           </div>
           ${this._renderContextChips()}
+          ${this._renderCardSummary()}
           <div id="tx-list-container">${this._renderList()}</div>
 
           <div id="fab-backdrop" class="hidden fixed inset-0 bg-slate-900/20 z-30" onclick="TransactionsPage.toggleQuickAddMenu(false)"></div>
@@ -224,6 +225,10 @@ window.TransactionsPage = {
         if (this.filters.period === 'days') return [d, d];
         if (this.filters.period === 'weeks') { const [a, b] = this._weekDays(); return [new Date(y, m, a), new Date(y, m, b)]; }
         if (this.filters.period === 'months') return [new Date(y, m, 1), new Date(y, m + 1, 0)];
+        if (this.filters.period === 'cycle' && this.filters.cycle) {
+            const c = BillRules.statementPeriod(this.filters.cycle.startDay, y, m);
+            return [new Date(`${c.start}T00:00:00`), new Date(`${c.end}T00:00:00`)];
+        }
         return [new Date(y, 0, 1), new Date(y, 11, 31)];
     },
 
@@ -232,6 +237,7 @@ window.TransactionsPage = {
         if (this.filters.period === 'days') return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
         if (this.filters.period === 'weeks') { const [a, b] = this._weekDays(); return `${d.toLocaleDateString('en-US', { month: 'long' })} ${a}-${b}, ${d.getFullYear()}`; }
         if (this.filters.period === 'months') return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+        if (this.filters.period === 'cycle' && this.filters.cycle) return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
         return String(d.getFullYear());
     },
 
@@ -256,6 +262,7 @@ window.TransactionsPage = {
               </div>`;
         }
         return `
+          ${f.cycle ? `<p class="bg-[#2196f3] text-center text-white font-bold tracking-wide uppercase px-4">${this._esc(f.cycle.name)}</p>` : ''}
           <div class="bg-[#2196f3] pb-2 flex items-center justify-between px-6 text-white">
             <button onclick="TransactionsPage.changePeriod(-1)" class="p-2 hover:bg-black/10 rounded-full active:scale-90" aria-label="Previous">
               <i data-lucide="chevron-left" class="w-8 h-8"></i>
@@ -265,6 +272,37 @@ window.TransactionsPage = {
               <i data-lucide="chevron-right" class="w-8 h-8"></i>
             </button>
           </div>`;
+    },
+
+    // Card view like Fast Budget's Account transactions: amount due now and the net of this statement period (card payments left out)
+    _renderCardSummary() {
+        const c = this.filters.cycle;
+        if (!c) return '';
+        const [a, b] = this._periodRange();
+        const md = x => `${String(x.getMonth() + 1).padStart(2, '0')}/${String(x.getDate()).padStart(2, '0')}`;
+        const net = this.transactions.filter(tx => !window.TransactionRules.isTransferLike(tx)).reduce((s, tx) => s + this._signed(tx), 0);
+        const tone = v => v < 0 ? 'text-red-600' : v > 0 ? 'text-green-700' : 'text-slate-800';
+        return `
+          <div class="px-4 py-3 text-right text-xl text-slate-800 border-b border-slate-100">
+            <p>Amount due: <span class="${c.outstanding > 0 ? 'text-red-600' : 'text-green-700'}">${this._money(c.outstanding)}</span></p>
+            <p>Period (${md(a)}-${md(b)}): <span class="${tone(net)}">${this._money(net)}</span></p>
+          </div>`;
+    },
+
+    // Opens a credit card's own transactions on the statement period that contains today
+    openCardView(card) {
+        const startDay = card.statement_date > 0 ? card.statement_date : 1;
+        const [year, month] = BillRules.statementMonthOf(startDay, DB._msToDate(Date.now()));
+        this.resetContextFilters({
+            period: 'cycle', cycle: { name: card.bank_name, startDay, outstanding: card.outstanding_balance || 0 },
+            types: { income: true, expense: true, transfer: true },
+            selectedYear: year, selectedMonth: month, selectedDay: 1
+        });
+        navigate('transactions');
+    },
+
+    _categoryLabel(name) {
+        return { CCARD_Manual_Bill: 'Credit card bill', CCARD_Monthly_Bill: 'Monthly credit card bill' }[name] || name || '-';
     },
 
     _renderContextChips() {
@@ -324,6 +362,10 @@ window.TransactionsPage = {
             page: 1,
             contextLabel: null,
             adv: {},
+            cycle: null,
+            period: this.filters.period === 'cycle' ? 'months' : this.filters.period,
+            // a card's view shows transfers (its payments); other views go back to hiding them
+            types: this.filters.cycle ? { income: true, expense: true, transfer: false } : this.filters.types,
             ...overrides
         };
         this.pendingCheckedStates = {};
@@ -339,7 +381,7 @@ window.TransactionsPage = {
             else { const last = new Date(y, m, 0); d = new Date(last.getFullYear(), last.getMonth(), Math.floor((last.getDate() - 1) / 7) * 7 + 1); }
         }
         else if (this.filters.period === 'days') d.setDate(d.getDate() + offset);
-        else if (this.filters.period === 'months') d.setMonth(d.getMonth() + offset, 1);
+        else if (this.filters.period === 'months' || this.filters.period === 'cycle') d.setMonth(d.getMonth() + offset, 1);
         else d.setFullYear(d.getFullYear() + offset, d.getMonth(), 1);
         this.filters.selectedYear = d.getFullYear();
         this.filters.selectedMonth = d.getMonth();
@@ -387,6 +429,7 @@ window.TransactionsPage = {
     _passesFilters(tx) {
         const f = this.filters;
         if (tx.used === 0) return false;
+        if (this.filters.cycle && tx.accounts?.name !== this.filters.cycle.name) return false;
         const isTransfer = window.TransactionRules.isTransferLike(tx);
         if (!f.type) {
             if (isTransfer && !f.types.transfer) return false;
@@ -461,7 +504,7 @@ window.TransactionsPage = {
                 : `<div class="p-12 text-center text-slate-400 text-sm">ไม่พบรายการ</div>`);
         }
 
-        const byDay = f.period === 'months' || f.period === 'days' || f.period === 'weeks';
+        const byDay = ['months', 'days', 'weeks', 'cycle'].includes(f.period);
         const keyOf = tx => byDay ? tx.date.substring(0, 10) : tx.date.substring(0, 7);
         const groups = {};
         txs.forEach(tx => (groups[keyOf(tx)] = groups[keyOf(tx)] || []).push(tx));
@@ -520,7 +563,7 @@ window.TransactionsPage = {
                             <i data-lucide="${icon}" class="w-7 h-7"></i>
                         </div>
                         <div class="flex-1 min-w-0">
-                            <p class="text-lg text-slate-800 truncate">${this._esc(tx.categories?.name || '-')}</p>
+                            <p class="text-lg text-slate-800 truncate">${this._esc(this._categoryLabel(tx.categories?.name))}</p>
                             <p class="text-sm text-slate-600 truncate">${sub}</p>
                             ${extra ? `<p class="text-xs text-slate-400 truncate">${extra}</p>` : ''}
                         </div>
@@ -594,7 +637,7 @@ window.TransactionsPage = {
         this._dialog('tx-filter-dialog', 'Filter', `
           <div class="grid grid-cols-2 items-center gap-4">
             <label class="text-lg text-slate-800">Period:</label>
-            <select id="flt-period" class="${sel}">${opt('days', 'Days', f.period)}${opt('weeks', 'Weeks', f.period)}${opt('months', 'Months', f.period)}${opt('years', 'Years', f.period)}</select>
+            <select id="flt-period" class="${sel}">${opt('days', 'Days', f.period)}${opt('weeks', 'Weeks', f.period)}${opt('months', 'Months', f.period)}${opt('years', 'Years', f.period)}${f.cycle ? opt('cycle', 'Statement', f.period) : ''}</select>
           </div>
           <div class="flex justify-center gap-3 my-5">${this._chip('flt-checked', 'Checked', f.showChecked)}${this._chip('flt-unchecked', 'Not checked', f.showUnchecked)}</div>
           <div class="grid grid-cols-2 items-center gap-4">

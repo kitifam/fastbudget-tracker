@@ -47,6 +47,30 @@ const BillRules = {
     return { prev, next };
   },
 
+  // Statement period named after the month it ends in, like Fast Budget's Account transactions:
+  // from the starting day of the month before up to the day before the starting day of this month (starting day 1 = the month itself)
+  statementPeriod(startDay, year, month0) {
+    if (!(startDay > 1)) return { start: this._clamped(year, month0, 1), end: this.addDays(this._clamped(year, month0 + 1, 1), -1) };
+    return { start: this._clamped(year, month0 - 1, startDay), end: this.addDays(this._clamped(year, month0, startDay), -1) };
+  },
+
+  // The statement a bill due on `due` pays: the latest one that has closed before that date
+  statementForDue(startDay, due) {
+    const [y, m] = due.split('-').map(Number);
+    const period = this.statementPeriod(startDay, y, m - 1);
+    if (period.end < due) return period;
+    const prev = new Date(Date.UTC(y, m - 2, 1));
+    return this.statementPeriod(startDay, prev.getUTCFullYear(), prev.getUTCMonth());
+  },
+
+  // [year, month0] naming the statement period that contains `today`
+  statementMonthOf(startDay, today) {
+    const [y, m] = today.split('-').map(Number);
+    const rolled = startDay > 1 && today >= this._clamped(y, m - 1, startDay);
+    const first = new Date(Date.UTC(y, m - 1 + (rolled ? 1 : 0), 1));
+    return [first.getUTCFullYear(), first.getUTCMonth()];
+  },
+
   // paymentDates: dates (YYYY-MM-DD) of transfers made to the card
   cardPaid(due, paymentDates) {
     const from = this.addDays(due, -this.PAID_GRACE_DAYS);

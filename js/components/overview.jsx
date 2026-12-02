@@ -1008,9 +1008,9 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
             <div key={`${r.source}-${r.id}`} className="flex items-center justify-between gap-3 py-2 border-t border-slate-200 first:border-0">
               <div className="min-w-0">
                 <p className="text-lg text-slate-800 truncate">{r.name}</p>
-                <p className={`text-sm ${r.date < bills.today ? 'text-red-600' : 'text-slate-500'}`}>{r.date.replace(/-/g, '/')} · {BillsPage.whenLabel(r, bills.today)}</p>
+                <p className="text-sm text-slate-500">{r.date.replace(/-/g, '/')}<span dangerouslySetInnerHTML={{ __html: BillsPage.whenBadge(r, bills.today) }} /></p>
               </div>
-              <p className={`text-lg shrink-0 ${r.direction === 'income' ? 'text-green-700' : 'text-slate-800'}`}>{BillsPage.amountText(r) || <span className="text-sm text-slate-500">{r.sub}</span>}</p>
+              <p className={`text-lg shrink-0 ${r.direction === 'income' ? 'text-green-700' : 'text-red-600'}`}>{BillsPage.amountText(r) || <span className="text-sm text-slate-500">{r.sub}</span>}</p>
             </div>
           ))}
       </div>
