@@ -58,7 +58,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   const [currentMetric, setCurrentMetric] = useState('Net'); // Default to 'Net'
   const [drillDown, setDrillDown] = useState({ category: null, account: null, date: null, type: null });
 
-  const [sortConfig, setSortConfig] = useState({ key: 'amount', direction: 'desc' });
+  const [sortConfig, setSortConfig] = useState({ key: 'date', direction: 'desc' });
   const [showAllTransactions, setShowAllTransactions] = useState(false);
   const [showTransfers, setShowTransfers] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -359,29 +359,26 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   const sortedFilteredData = useMemo(() => {
     let sortableData = [...filteredData];
     if (sortConfig.key !== null) {
+      const sign = sortConfig.direction === 'asc' ? 1 : -1;
+      const value = t => {
+        if (sortConfig.key === 'category') return (t.categories && t.categories.name) || 'อื่นๆ';
+        if (sortConfig.key === 'account') return (t.accounts && t.accounts.name) || 'อื่นๆ';
+        if (sortConfig.key === 'amount') return parseFloat(t.amount || 0);
+        // ids grow with every new entry, so they give the order entries were typed in
+        if (sortConfig.key === 'entry') return Number(t.id);
+        return t[sortConfig.key] || '';
+      };
       sortableData.sort((a, b) => {
-        let aValue, bValue;
-        if (sortConfig.key === 'category') { aValue = (a.categories && a.categories.name) || 'อื่นๆ'; bValue = (b.categories && b.categories.name) || 'อื่นๆ'; }
-        else if (sortConfig.key === 'account') { aValue = (a.accounts && a.accounts.name) || 'อื่นๆ'; bValue = (b.accounts && b.accounts.name) || 'อื่นๆ'; }
-        else if (sortConfig.key === 'amount') { aValue = parseFloat(a.amount || 0); bValue = parseFloat(b.amount || 0); }
-        else { aValue = a[sortConfig.key]; bValue = b[sortConfig.key]; }
-
-        // Handle string comparison for non-numeric keys
-        if (typeof aValue === 'string' && typeof bValue === 'string') {
-          return sortConfig.direction === 'asc' ? aValue.localeCompare(bValue) : bValue.localeCompare(aValue);
-        }
-
-        // Handle numeric/date comparison
-        if (aValue < bValue) return sortConfig.direction === 'asc' ? -1 : 1;
-        if (aValue > bValue) return sortConfig.direction === 'asc' ? 1 : -1;
-        return 0;
+        const x = value(a), y = value(b);
+        const order = typeof x === 'string' && typeof y === 'string' ? x.localeCompare(y) : (x > y) - (x < y);
+        return sign * (order || Number(a.id) - Number(b.id));
       });
     }
     return sortableData;
   }, [filteredData, sortConfig]);
 
   const requestSort = (key) => {
-    let direction = key === 'amount' ? 'desc' : 'asc';
+    let direction = ['date', 'amount', 'entry'].includes(key) ? 'desc' : 'asc';
     if (sortConfig.key === key) {
       direction = sortConfig.direction === 'asc' ? 'desc' : 'asc';
     }
@@ -1258,17 +1255,30 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       {/* RELATED TRANSACTIONS TABLE */}
       <div className="bg-white p-6 rounded-3xl shadow-sm border border-purple-100 animate-fade-in lg:col-span-2" style={sectionStyle('table')}>
         <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3">
+          <button type="button" onClick={() => openRows(filteredData, 'Related transactions')}
+            className="flex items-center gap-3 text-left min-w-0" title="ดูทั้งหมดในหน้า Transactions">
             <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl">
               <i data-lucide="list" className="w-5 h-5"></i>
             </div>
             <div>
-              <h4 className="text-[#4A148C] font-black text-sm uppercase tracking-wide">Related Transactions</h4>
+              <h4 className="text-[#4A148C] font-black text-sm uppercase tracking-wide">Related Transactions ›</h4>
               <p className="text-[10px] text-slate-400 font-bold">
                 {showAllTransactions ? `Showing all ${sortedFilteredData.length} entries` : `Showing top ${Math.min(10, sortedFilteredData.length)} of ${sortedFilteredData.length} entries`}
               </p>
             </div>
-          </div>
+          </button>
+
+          <div className="flex items-center gap-2 flex-wrap justify-end">
+            {[['date', 'calendar', 'เรียงตามวันที่'], ['amount', 'banknote', 'เรียงตามจำนวนเงิน'], ['entry', 'history', 'เรียงตามที่ใส่ล่าสุด']].map(([key, icon, label]) => {
+              const active = sortConfig.key === key;
+              return (
+                <button key={key} type="button" onClick={() => requestSort(key)} title={label} aria-label={label}
+                  className={`h-9 px-2 rounded-xl flex items-center gap-0.5 border transition-colors ${active ? 'bg-purple-600 text-white border-purple-600' : 'bg-purple-50 text-purple-600 border-purple-100'}`}>
+                  <span className="flex"><i data-lucide={icon} className="w-4 h-4"></i></span>
+                  <span className="w-3 text-xs font-black">{active ? (sortConfig.direction === 'asc' ? '↑' : '↓') : ''}</span>
+                </button>
+              );
+            })}
 
           {sortedFilteredData.length > 10 && (
             <button
@@ -1278,6 +1288,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
               {showAllTransactions ? 'Show Top 10 Only' : `Show All (${sortedFilteredData.length})`}
             </button>
           )}
+          </div>
         </div>
 
         <div className="overflow-x-auto hidden md:block">
