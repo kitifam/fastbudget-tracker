@@ -4,6 +4,8 @@ window.QuickPage = {
   LEARNED: 'fb_quick_learned',
   CASH_ACCOUNT: 'Ake Cash',
   CASH_CATEGORY: 'F.Dialy',
+  SLIP_ACCOUNTS: 'fb_slip_accounts',
+  SLIP_PENDING: 'fb_slip_pending',
   _saving: false,
 
   _read(key, fallback) {
@@ -84,6 +86,15 @@ window.QuickPage = {
                 placeholder="เช่น กาแฟ 50 หรือ เงินสดเหลือ 1000"></textarea>
               <button onclick="QuickPage.add()" class="w-full py-2 rounded-full bg-[#2196f3] text-white font-bold">สร้างรายการรออนุมัติ</button>
             </div>
+            <div class="bg-white rounded-2xl p-3 shadow-sm space-y-2">
+              <label class="flex items-center gap-2 text-sm text-slate-600">เฉพาะรูปของวันที่
+                <input id="quick-slip-date" type="date" value="${DB._msToDate(Date.now())}" class="flex-1 border border-slate-200 rounded-lg px-2 py-1.5">
+              </label>
+              <label class="block w-full py-2 rounded-full border border-[#2196f3] text-[#2196f3] text-center font-bold cursor-pointer">นำเข้าสลิป
+                <input id="quick-slip-files" type="file" accept="image/*" multiple class="hidden" onchange="QuickPage.importSlips([...this.files]); this.value = ''">
+              </label>
+              <p id="quick-slip-status" class="text-sm text-slate-500 text-center">ลบวันที่ออกถ้าต้องการอ่านรูปทุกวัน</p>
+            </div>
             <div id="quick-list" class="space-y-3"></div>
           </div>
         </div>
@@ -91,6 +102,7 @@ window.QuickPage = {
     this._renderList();
     document.getElementById('quick-text').focus();
     await this.syncWords();
+    await this.syncSlipAccounts();
   },
 
   close() {
@@ -148,6 +160,110 @@ window.QuickPage = {
     this._renderList();
   },
 
+  // ===== Slips: read on this device; which slip number belongs to which account is remembered here =====
+  slipAccounts() { return { from: {}, to: {}, ...this._read(this.SLIP_ACCOUNTS, {}) }; },
+
+  // Changes wait in SLIP_PENDING ("side|key": account, or null to delete) until Supabase accepts them
+  async syncSlipAccounts() {
+    try {
+      if (!(await this._signedIn())) return;
+      // the first sync also uploads what this device remembered before the table existed
+      let pending = this._read(this.SLIP_PENDING, null);
+      if (!pending) {
+        const local = this.slipAccounts();
+        pending = Object.fromEntries(['from', 'to'].flatMap(side => Object.entries(local[side]).map(([key, account]) => [`${side}|${key}`, account])));
+        localStorage.setItem(this.SLIP_PENDING, JSON.stringify(pending));
+      }
+      const table = () => window.sb.from('quick_slip_account');
+      for (const [id, account] of Object.entries(pending)) {
+        const side = id.slice(0, id.indexOf('|'));
+        const key = id.slice(side.length + 1);
+        const { error } = account
+          ? await table().upsert({ side, key, account, updated_at: new Date().toISOString() }, { onConflict: 'user_id,side,key' })
+          : await table().delete().eq('side', side).eq('key', key);
+        if (error) throw error;
+      }
+      const { data, error } = await table().select('side,key,account');
+      if (error) throw error;
+      const map = { from: {}, to: {} };
+      data.forEach(r => { map[r.side][r.key] = r.account; });
+      localStorage.setItem(this.SLIP_ACCOUNTS, JSON.stringify(map));
+      localStorage.setItem(this.SLIP_PENDING, '{}');
+    } catch (err) {
+      console.warn('slip account sync failed', err.message || err);
+    }
+  },
+
+  async importSlips(files) {
+    const day = document.getElementById('quick-slip-date').value;
+    const chosen = files.filter(f => !day || DB._msToDate(f.lastModified) === day);
+    const status = text => { const el = document.getElementById('quick-slip-status'); if (el) el.textContent = text; };
+    if (!chosen.length) return status('ไม่มีรูปของวันที่เลือก');
+    if (this._reading) return;
+    this._reading = true;
+    const failed = [];
+    try {
+      await this.syncSlipAccounts();
+      status('กำลังเตรียมตัวอ่าน ครั้งแรกอาจใช้เวลานาน');
+      await SlipOcr.read(chosen, (n, all) => status(`กำลังอ่านสลิป ${n}/${all}`), (file, gray, original) => {
+        const { draft, error } = this._slipDraft(gray, original, DB._msToDate(file.lastModified));
+        if (error) return failed.push(file.name);
+        this._store([...this.drafts(), draft]);
+        this._renderList();
+      });
+      const skipped = files.length - chosen.length;
+      status([`อ่านได้ ${chosen.length - failed.length} รูป`, skipped ? `ข้ามรูปวันอื่น ${skipped}` : '',
+        failed.length ? `อ่านไม่ได้: ${failed.join(', ')}` : ''].filter(Boolean).join(' · '));
+    } catch (err) {
+      status('อ่านสลิปไม่สำเร็จ: ' + (err.message || err));
+    } finally {
+      this._reading = false;
+    }
+  },
+
+  _slipDraft(gray, original, fileDate) {
+    const ctx = this._context();
+    const { draft, error } = SlipRules.parseBoth(gray, original, { accounts: ctx.accounts, fileDate, learned: this.slipAccounts() });
+    if (error) return { error };
+    if (draft.type === 'expense' && draft.note) {
+      const guess = QuickRules._guess(draft.note.toLowerCase(), ctx);
+      if (guess.type === 'expense' && ctx.categories.expense.includes(guess.category)) draft.category = guess.category;
+    }
+    return { draft: { ...draft, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` } };
+  },
+
+  _rememberSlip(d) {
+    const map = this.slipAccounts();
+    const pending = this._read(this.SLIP_PENDING, null);
+    const changes = { [`from|${d.fromKey}`]: d.account };
+    map.from[d.fromKey] = d.account;
+    if (d.toKey && d.type === 'transfer') changes[`to|${d.toKey}`] = map.to[d.toKey] = d.to;
+    else if (d.toKey) {
+      changes[`to|${d.toKey}`] = null;
+      delete map.to[d.toKey];
+    }
+    localStorage.setItem(this.SLIP_ACCOUNTS, JSON.stringify(map));
+    // before the first sync there is no queue yet; that sync uploads the whole local map
+    if (pending) localStorage.setItem(this.SLIP_PENDING, JSON.stringify({ ...pending, ...changes }));
+  },
+
+  _alreadySaved(d) {
+    return DB._query('SELECT date FROM income_or_expense WHERE used = 1 AND account = ? AND ABS(ABS(value) - ?) < 0.005', [d.account, d.amount])
+      .some(r => DB._msToDate(r.date) === d.date);
+  },
+
+  _slipNotes(d) {
+    if (!d.bank) return '';
+    const warnings = [...d.warnings, ...(this._alreadySaved(d) ? ['มีรายการยอดนี้ในวันเดียวกันแล้ว อนุมัติซ้ำไม่ได้'] : [])];
+    return `<p class="text-xs text-slate-500">จากสลิป ${d.bank}</p>`
+      + warnings.map(w => `<p class="text-xs font-bold text-amber-700 bg-amber-50 rounded-lg px-2 py-1">${TransactionsPage._esc(w)}</p>`).join('');
+  },
+
+  _typeSelect(d, field, set) {
+    const option = (value, text) => `<option value="${value}" ${value === d.type ? 'selected' : ''}>${text}</option>`;
+    return `<select class="${field}" ${set('type')} aria-label="ประเภท">${option('expense', 'รายจ่าย')}${option('income', 'รายรับ')}${option('transfer', 'โอนเงิน')}</select>`;
+  },
+
   _card(d) {
     const esc = v => TransactionsPage._esc(v);
     const option = (value, selected, text = value) => `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(text)}</option>`;
@@ -168,26 +284,28 @@ window.QuickPage = {
       return `
       <div class="bg-white rounded-2xl p-3 shadow-sm border-l-4 border-[#2196f3] space-y-2">
         <div class="grid grid-cols-2 gap-2">
-          <p class="self-center font-bold text-[#2196f3]">โอนเงิน</p>
+          ${this._typeSelect(d, field + ' font-bold text-[#2196f3]', set)}
           <input type="number" inputmode="decimal" class="${field} text-right font-bold" value="${d.amount}" ${set('amount')} aria-label="จำนวนเงิน">
           ${accounts('account', 'จาก')}${accounts('to', 'ไป')}
           <input type="date" class="${field}" value="${d.date}" ${set('date')} aria-label="วันที่">
           <input type="text" class="${field}" value="${esc(d.note)}" placeholder="โน้ต" ${set('note')} aria-label="โน้ต">
         </div>
+        ${this._slipNotes(d)}
         ${this._cardButtons(d.id, ready)}
       </div>`;
     }
     return `
       <div class="bg-white rounded-2xl p-3 shadow-sm border-l-4 ${d.type === 'income' ? 'border-green-500' : 'border-red-500'} space-y-2">
         <div class="grid grid-cols-2 gap-2">
-          <select class="${field}" ${set('type')} aria-label="ประเภท">${option('expense', d.type, 'รายจ่าย')}${option('income', d.type, 'รายรับ')}</select>
+          ${this._typeSelect(d, field, set)}
           <input type="number" inputmode="decimal" class="${field} text-right font-bold" value="${d.amount}" ${set('amount')} aria-label="จำนวนเงิน">
           <select class="${field} ${d.category ? '' : '!border-red-500'}" ${set('category')} aria-label="หมวด">
             ${this._categoryOptions(d.type, d.category)}</select>
-          <div><select class="${field}" ${set('account')} aria-label="บัญชี">${TransactionsPage._entryAccounts().map(a => option(a.name, d.account)).join('')}</select>${balance(d.account)}</div>
+          <div><select class="${field}" ${set('account')} aria-label="บัญชี"><option value="">เลือกบัญชี</option>${TransactionsPage._entryAccounts().map(a => option(a.name, d.account)).join('')}</select>${balance(d.account)}</div>
           <input type="date" class="${field}" value="${d.date}" ${set('date')} aria-label="วันที่">
           <input type="text" class="${field}" value="${esc(d.note)}" placeholder="โน้ต" ${set('note')} aria-label="โน้ต">
         </div>
+        ${this._slipNotes(d)}
         ${this._cardButtons(d.id, ready)}
       </div>`;
   },
@@ -196,13 +314,13 @@ window.QuickPage = {
     return `
         <div class="flex gap-2">
           <button onclick="QuickPage.discard('${id}')" class="flex-1 py-2 rounded-full border border-slate-300 text-slate-600 font-bold">ทิ้ง</button>
-          <button onclick="QuickPage.approve('${id}')" ${ready ? '' : 'disabled'} class="flex-1 py-2 rounded-full bg-green-600 text-white font-bold">อนุมัติ</button>
+          <button onclick="QuickPage.approve('${id}')" ${ready ? '' : 'disabled'} class="flex-1 py-2 rounded-full ${ready ? 'bg-green-600' : 'bg-slate-300'} text-white font-bold">อนุมัติ</button>
         </div>`;
   },
 
   _ready(d) {
     const filled = d.type === 'transfer' ? d.to && d.to !== d.account : d.category;
-    return !!(d.amount > 0 && d.account && d.date && filled);
+    return !!(d.amount > 0 && d.account && d.date && filled && !(d.bank && this._alreadySaved(d)));
   },
 
   _renderList() {
@@ -220,7 +338,10 @@ window.QuickPage = {
     const d = list.find(x => x.id === id);
     if (!d) return;
     d[key] = key === 'amount' ? Number(value) : value;
-    if (key === 'type') d.category = '';
+    if (key === 'type') {
+      d.category = '';
+      d.to = d.to || '';
+    }
     this._store(list);
     this._renderList();
   },
@@ -479,7 +600,11 @@ window.QuickPage = {
         ? await DB.saveTransfer({ from: d.account, to: d.to, amount: d.amount, note: d.note, date: d.date })
         : await DB.saveEntry({ type: d.type, amount: d.amount, category: d.category, account: d.account, note: d.note, date: d.date });
       if (error) return Toast.show('บันทึกไม่สำเร็จ: ' + error.message, 'error');
-      if (d.label) await this.remember(d.label.toLowerCase(), d);
+      if (d.label && d.type !== 'transfer') await this.remember(d.label.toLowerCase(), d);
+      if (d.fromKey) {
+        this._rememberSlip(d);
+        await this.syncSlipAccounts();
+      }
       this._store(this.drafts().filter(x => x.id !== id));
       Toast.show('บันทึกรายการสำเร็จ', 'success');
       await TransactionsPage._ensureLookups(true);
