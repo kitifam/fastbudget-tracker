@@ -1403,6 +1403,20 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
         {/* Sub-menu options */}
         {isMenuOpen && (
           <div className="flex flex-col items-end gap-4 animate-fade-in-up pb-2">
+            <button
+              onClick={() => { QuickPage.open(); setIsMenuOpen(false); }}
+              className="group flex items-center gap-3 transition-all active:scale-95 outline-none"
+            >
+              <span className="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100">
+                บันทึกด่วน{QuickPage.count() ? ` (${QuickPage.count()})` : ''}
+              </span>
+              <div className="w-14 h-14 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-lg">
+                <span className="flex items-center justify-center">
+                  <i data-lucide="zap" className="w-7 h-7"></i>
+                </span>
+              </div>
+            </button>
+
             {/* 1. Transfer Money */}
             <button
               onClick={() => { handleQuickAdd('transfer'); setIsMenuOpen(false); }}

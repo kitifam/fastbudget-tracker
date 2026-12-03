@@ -202,6 +202,10 @@ window.TransactionsPage = {
           <div id="fab-backdrop" class="hidden fixed inset-0 bg-slate-900/20 z-30" onclick="TransactionsPage.toggleQuickAddMenu(false)"></div>
           <div class="fixed bottom-6 right-5 z-40 flex flex-col items-end gap-3">
             <div id="fab-menu" class="hidden flex-col items-end gap-3">
+                <button onclick="TransactionsPage.toggleQuickAddMenu(false); QuickPage.open()" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
+                  <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100">บันทึกด่วน${QuickPage.count() ? ` (${QuickPage.count()})` : ''}</span>
+                  <div class="w-14 h-14 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-lg"><i data-lucide="zap" class="w-8 h-8"></i></div>
+                </button>
                 <button onclick="TransactionsPage.handleQuickAdd('income', TransactionsPage._filteredAccountName())" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
                   <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-emerald-500 group-hover:text-white transition-all duration-200">รายรับ</span>
                   <div class="w-14 h-14 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-lg group-hover:bg-emerald-600 transition-all duration-200"><i data-lucide="plus" class="w-8 h-8"></i></div>
