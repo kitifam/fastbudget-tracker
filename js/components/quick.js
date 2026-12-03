@@ -153,7 +153,30 @@ window.QuickPage = {
     const option = (value, selected, text = value) => `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(text)}</option>`;
     const field = 'w-full border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white';
     const set = key => `onchange="QuickPage.update('${d.id}', '${key}', this.value)"`;
-    const ready = d.amount > 0 && d.category && d.account && d.date;
+    const ready = this._ready(d);
+    const balance = name => {
+      const a = TransactionsPage._entryAccounts().find(x => x.name === name);
+      return a ? `<p class="text-xs text-right mt-0.5 px-1 ${a.balance < 0 ? 'text-red-600' : 'text-slate-500'}">คงเหลือ ${TransactionsPage._money(a.balance || 0)}</p>` : '';
+    };
+    if (d.type === 'transfer') {
+      const accounts = (key, label) => `
+          <label class="text-xs text-slate-500">${label}
+            <select class="${field} text-slate-900 ${d[key] ? '' : '!border-red-500'}" ${set(key)}>
+              <option value="">เลือกบัญชี</option>${TransactionsPage._entryAccounts().map(a => option(a.name, d[key])).join('')}</select>
+            ${balance(d[key])}
+          </label>`;
+      return `
+      <div class="bg-white rounded-2xl p-3 shadow-sm border-l-4 border-[#2196f3] space-y-2">
+        <div class="grid grid-cols-2 gap-2">
+          <p class="self-center font-bold text-[#2196f3]">โอนเงิน</p>
+          <input type="number" inputmode="decimal" class="${field} text-right font-bold" value="${d.amount}" ${set('amount')} aria-label="จำนวนเงิน">
+          ${accounts('account', 'จาก')}${accounts('to', 'ไป')}
+          <input type="date" class="${field}" value="${d.date}" ${set('date')} aria-label="วันที่">
+          <input type="text" class="${field}" value="${esc(d.note)}" placeholder="โน้ต" ${set('note')} aria-label="โน้ต">
+        </div>
+        ${this._cardButtons(d.id, ready)}
+      </div>`;
+    }
     return `
       <div class="bg-white rounded-2xl p-3 shadow-sm border-l-4 ${d.type === 'income' ? 'border-green-500' : 'border-red-500'} space-y-2">
         <div class="grid grid-cols-2 gap-2">
@@ -161,15 +184,25 @@ window.QuickPage = {
           <input type="number" inputmode="decimal" class="${field} text-right font-bold" value="${d.amount}" ${set('amount')} aria-label="จำนวนเงิน">
           <select class="${field} ${d.category ? '' : '!border-red-500'}" ${set('category')} aria-label="หมวด">
             ${this._categoryOptions(d.type, d.category)}</select>
-          <select class="${field}" ${set('account')} aria-label="บัญชี">${TransactionsPage._entryAccounts().map(a => option(a.name, d.account)).join('')}</select>
+          <div><select class="${field}" ${set('account')} aria-label="บัญชี">${TransactionsPage._entryAccounts().map(a => option(a.name, d.account)).join('')}</select>${balance(d.account)}</div>
           <input type="date" class="${field}" value="${d.date}" ${set('date')} aria-label="วันที่">
           <input type="text" class="${field}" value="${esc(d.note)}" placeholder="โน้ต" ${set('note')} aria-label="โน้ต">
         </div>
-        <div class="flex gap-2">
-          <button onclick="QuickPage.discard('${d.id}')" class="flex-1 py-2 rounded-full border border-slate-300 text-slate-600 font-bold">ทิ้ง</button>
-          <button onclick="QuickPage.approve('${d.id}')" ${ready ? '' : 'disabled'} class="flex-1 py-2 rounded-full bg-green-600 text-white font-bold">อนุมัติ</button>
-        </div>
+        ${this._cardButtons(d.id, ready)}
       </div>`;
+  },
+
+  _cardButtons(id, ready) {
+    return `
+        <div class="flex gap-2">
+          <button onclick="QuickPage.discard('${id}')" class="flex-1 py-2 rounded-full border border-slate-300 text-slate-600 font-bold">ทิ้ง</button>
+          <button onclick="QuickPage.approve('${id}')" ${ready ? '' : 'disabled'} class="flex-1 py-2 rounded-full bg-green-600 text-white font-bold">อนุมัติ</button>
+        </div>`;
+  },
+
+  _ready(d) {
+    const filled = d.type === 'transfer' ? d.to && d.to !== d.account : d.category;
+    return !!(d.amount > 0 && d.account && d.date && filled);
   },
 
   _renderList() {
@@ -439,10 +472,12 @@ window.QuickPage = {
 
   async approve(id) {
     const d = this.drafts().find(x => x.id === id);
-    if (!d || this._saving || !(d.amount > 0) || !d.category || !d.account || !d.date) return;
+    if (!d || this._saving || !this._ready(d)) return;
     this._saving = true;
     try {
-      const { error } = await DB.saveEntry({ type: d.type, amount: d.amount, category: d.category, account: d.account, note: d.note, date: d.date });
+      const { error } = d.type === 'transfer'
+        ? await DB.saveTransfer({ from: d.account, to: d.to, amount: d.amount, note: d.note, date: d.date })
+        : await DB.saveEntry({ type: d.type, amount: d.amount, category: d.category, account: d.account, note: d.note, date: d.date });
       if (error) return Toast.show('บันทึกไม่สำเร็จ: ' + error.message, 'error');
       if (d.label) await this.remember(d.label.toLowerCase(), d);
       this._store(this.drafts().filter(x => x.id !== id));

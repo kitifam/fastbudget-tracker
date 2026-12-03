@@ -236,6 +236,7 @@ const AccountsPage = {
     const now = new Date();
     TransactionsPage.resetContextFilters({
       accountId: id, contextLabel: acc?.name || null, period: 'months',
+      types: { income: true, expense: true, transfer: true }, tempTypes: true,
       selectedYear: now.getFullYear(), selectedMonth: now.getMonth(), selectedDay: now.getDate()
     });
     navigate('transactions');
@@ -562,7 +563,7 @@ const AccountsPage = {
       TransactionsPage.resetContextFilters({
         accountId,
         showSearch: true,
-        contextLabel: account?.name || null,
+        contextLabel: account?.name || null, types: { income: true, expense: true, transfer: true }, tempTypes: true,
       });
     }
     navigate('transactions');

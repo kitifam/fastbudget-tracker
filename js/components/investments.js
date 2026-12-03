@@ -833,7 +833,7 @@ const InvestmentsPage = {
       TransactionsPage.resetContextFilters({
         accountId,
         showSearch: true,
-        contextLabel: account?.name || null,
+        contextLabel: account?.name || null, types: { income: true, expense: true, transfer: true }, tempTypes: true,
       });
     }
     navigate('transactions');

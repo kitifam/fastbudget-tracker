@@ -4,6 +4,41 @@ const QuickRules = {
   INCOME: /เงินเดือน|รายรับ|ได้เงิน|รับเงิน|ดอกเบี้ย|ปันผล/,
   AMOUNT: /(\d[\d,]*(?:\.\d+)?)\s*(?:บาท)?/g,
 
+  // short names for transfers -> start of the account name (rates at the end of a name change over time)
+  ALIASES: {
+    'ktb': '03 KTB', 'กรุงไทย': '03 KTB', 'tfb': '04 TFB', 'กสิกร': '04 TFB', 'bay': '05 BAY', 'กรุงศรี': '05 BAY',
+    'scb': '01 SCB', 'ไทยพาณิชย์': '01 SCB', 'gsb': '09 GSB', 'ออมสิน': '09 GSB', 'tmb': '06 TMB', 'bbl': '13 BBL', 'icbc': '12 ICBC',
+    'nbktb': 'NB2 KTB', 'nbscb': 'NB1 SCB', 'nbbay': 'NB7 BAY', 'nbkkp': 'NB5 KKP', 'dime': 'NB5 KKP', 'nbcimb': 'NB3 CIMB'
+  },
+
+  _findAccount(part, marks, accounts) {
+    const key = part.replace(/บัญชี/g, '').replace(/\s+/g, '').toLowerCase();
+    const named = marks.find(m => m.mark === key);
+    if (named) return named.name;
+    const prefix = this.ALIASES[key];
+    return (prefix && accounts.find(name => name.startsWith(prefix))) || '';
+  },
+
+  // "โอนจาก X [ไป Y] 400"; without "ไป" the money goes to the cash account
+  _transfer(text, date, ctx) {
+    // only full account names are marked here, so that their digits are not read as the amount
+    const marks = ctx.accounts.map((name, i) => ({ name, mark: String.fromCharCode(0xE000 + i) }));
+    let rest = text.trim().replace(/^โอน(เงิน)?/, ' ').toLowerCase();
+    [...marks].sort((a, b) => b.name.length - a.name.length)
+      .forEach(m => { rest = rest.split(m.name.toLowerCase()).join(` ${m.mark} `); });
+
+    const amounts = [...rest.matchAll(this.AMOUNT)];
+    const amount = amounts.length === 1 ? Number(amounts[0][1].replace(/,/g, '')) : 0;
+    if (!amount) return { drafts: [], error: 'คำสั่งโอนต้องมีจำนวนเงินหนึ่งจำนวน' };
+
+    const [from, to] = rest.replace(amounts[0][0], ' ').replace('จาก', ' ').split('ไป');
+    return { drafts: [{
+      type: 'transfer', amount, category: '', note: '', label: '', date,
+      account: this._findAccount(from, marks, ctx.accounts),
+      to: to === undefined ? ctx.cashAccount : this._findAccount(to, marks, ctx.accounts)
+    }] };
+  },
+
   addDays(ymd, n) {
     const d = new Date(`${ymd}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + n);
@@ -113,8 +148,11 @@ const QuickRules = {
     const account = ctx.cashAccount;
     if (!(account in ctx.balances)) return { drafts: [], error: `ไม่พบบัญชีเงินสด ${account}` };
     // entries still waiting for approval already explain part of the difference
-    const waiting = ctx.pending.filter(d => d.account === account)
-      .reduce((sum, d) => sum + (d.type === 'income' ? d.amount : -d.amount), 0);
+    const waiting = ctx.pending.reduce((sum, d) => {
+      if (d.type === 'transfer' && d.to === account) return sum + d.amount;
+      if (d.account !== account) return sum;
+      return sum + (d.type === 'income' ? d.amount : -d.amount);
+    }, 0);
     const book = ctx.balances[account] + waiting;
     const spent = Math.round((book - stated) * 100) / 100;
     if (spent === 0) return { drafts: [], error: 'ยอดเงินสดตรงกับในแอปแล้ว' };
@@ -128,6 +166,7 @@ const QuickRules = {
     const { text, date } = this._date(String(input || ''), ctx.today);
     const cash = text.match(this.CASH);
     if (cash) return this._cash(Number(cash[1].replace(/,/g, '')), date, ctx);
+    if (text.trim().startsWith('โอน')) return this._transfer(text, date, ctx);
 
     const marked = this._markAccounts(text, ctx.accounts);
     const parts = [];

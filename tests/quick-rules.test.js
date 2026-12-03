@@ -55,4 +55,18 @@ assert.strictEqual(QuickRules.suggest(rows, { coffee: {} }, ctx.categories).leng
 assert.deepStrictEqual(QuickRules.topCategories(rows, ctx.categories).map(c => [c.category, c.account]),
   [['Food', 'Ake Cash'], ['Car Fuel', 'Ake Cash'], ['F.Dialy', 'Ake Cash']]);
 
+const banks = ['Ake Cash', '03 KTB', '04 TFB', 'Cr4 TFB Shopee', 'NB2 KTB Next 1.5% Max1M'];
+const move = text => {
+  const d = one(text, { accounts: banks });
+  return [d.type, d.account, d.to, d.amount];
+};
+assert.deepStrictEqual(move('โอนจาก KTB 400'), ['transfer', '03 KTB', 'Ake Cash', 400]);
+assert.deepStrictEqual(move('โอนจาก NB KTB 400'), ['transfer', 'NB2 KTB Next 1.5% Max1M', 'Ake Cash', 400]);
+assert.deepStrictEqual(move('โอนจาก NB KTB ไป TFB 400'), ['transfer', 'NB2 KTB Next 1.5% Max1M', '04 TFB', 400]);
+assert.deepStrictEqual(move('โอนเงินจาก NB2 KTB Next 1.5% Max1M ไป Cr4 TFB Shopee 1,500บาท'),
+  ['transfer', 'NB2 KTB Next 1.5% Max1M', 'Cr4 TFB Shopee', 1500]);
+assert.deepStrictEqual(move('โอนจาก xyz ไป abc 10'), ['transfer', '', '', 10]);
+assert.ok(QuickRules.parse('โอนจาก KTB', ctx).error);
+assert.strictEqual(one('เงินสดเหลือ 1000', { pending: [{ type: 'transfer', account: '03 KTB', to: 'Ake Cash', amount: 400 }] }).amount, 460);
+
 console.log('quick-rules ok');
