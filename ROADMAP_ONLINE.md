@@ -166,7 +166,7 @@
 ## เรื่องค้าง / ข้อควรระวัง
 - commit ล่าสุดที่ push แล้ว: `d3d8f31`; ต้องถามก่อน commit ทุกครั้ง; push จาก Claude Code อาจค้างถ้า Git ต้อง login ใหม่ ให้ผู้ใช้รัน `git push origin main` เอง
 - แอป Fast Budget ในมือถือ: ไฟล์ .bak เป็น version 49 ส่วน APK 7.1.5 เป็น version 48
-- ทดสอบหน้าเว็บ: `npx serve . -p 3000` แล้วเปิด http://127.0.0.1:3000/dashboard (ต้องใช้ 127.0.0.1 ให้ตรง Redirect URL ของ Google login); โหมดทดสอบไม่ต้อง login: http://127.0.0.1:3000/dashboard?dev=1 (เฉพาะ localhost)
+- ทดสอบหน้าเว็บ: `npx serve . -p 3001` แล้วเปิด http://127.0.0.1:3001/dashboard (ต้องใช้ 127.0.0.1 ให้ตรง Redirect URL ของ Google login); โหมดทดสอบไม่ต้อง login: http://127.0.0.1:3001/dashboard?dev=1 (เฉพาะ localhost)
 - เปลี่ยนไฟล์ js แล้วต้อง bump `?v=` ใน `dashboard.html` เพราะ service worker เป็น cache-first สำหรับไฟล์ asset
 - Supabase function ใหม่ต้องขออนุญาตผู้ใช้ก่อน apply ทุกครั้ง (project `uvqvscadftgyohbbjhct`)
 - กติกายอดรวมแบบแอป: ไม่นับรายการโอน/จ่ายบัตร (`DB.TRANSFER_CATEGORIES`) และแถวของบัญชีที่ปิด (`used = 0`)

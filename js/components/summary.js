@@ -123,6 +123,7 @@ const SummaryPage = {
   async back() {
     if (!this.views.length) return navigate('overview');
     const { scroll, returnTo } = this.views.pop();
+    if (returnTo === 'overview') window.OverviewPage.restoreView = true;
     if (returnTo) return navigate(returnTo);
     await this.refresh();
     window.scrollTo(0, scroll || 0);

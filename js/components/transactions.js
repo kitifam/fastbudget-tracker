@@ -79,6 +79,8 @@ window.TransactionsPage = {
         sortBy: 'date',
         ascending: false,
         contextLabel: null,
+        onlyIds: null,
+        tempTypes: false,
     },
 
     pendingCheckedStates: {}, // txId -> boolean
@@ -110,6 +112,14 @@ window.TransactionsPage = {
             this._renderFullForm({ type, category_id: '', account_name: account, amount: '', note: '', date: this._today() });
             this._openCategoryPicker();
         }
+    },
+
+    // The one account (or card) the list is showing, so a new entry starts on it
+    _filteredAccountName() {
+        const f = this.filters;
+        if (f.cycle) return f.cycle.name;
+        if (!f.accountId || Array.isArray(f.accountId)) return null;
+        return this.accounts.find(a => String(a.id) === String(f.accountId))?.name || null;
     },
 
     toggleQuickAddMenu(open = null) {
@@ -157,6 +167,8 @@ window.TransactionsPage = {
       this.templates = templates || [];
 
       await this._loadTransactions();
+      const mobileIcons = document.getElementById('mobile-tx-period');
+      if (mobileIcons) mobileIcons.innerHTML = `<div class="flex items-center gap-1">${this._renderPeriodIcons(false)}</div>`;
 
       return `
         <div class="page-transition min-h-screen bg-white -mx-2 sm:-mx-4 md:-mx-6 lg:-mx-8 -mt-2 sm:-mt-4 md:-mt-6 lg:-mt-8 p-0 pb-24">
@@ -167,7 +179,7 @@ window.TransactionsPage = {
               display: flex; align-items: center; justify-content: center; z-index: 1; font-weight: bold; font-size: 12px; }
             .swiped .swipe-content { transform: translateX(-80px); }
           </style>
-          <div class="sticky top-0 z-30 shadow-md">
+          <div class="sticky top-[61px] lg:top-0 z-20 shadow-md">
             <div class="bg-[#2196f3] px-3 py-3 flex items-center justify-between">
               <div class="flex items-center gap-2">
                 ${this.previousPage && this.previousPage !== 'transactions' ? `
@@ -176,7 +188,10 @@ window.TransactionsPage = {
                   </button>` : ''}
                 <h1 class="text-white text-xl font-medium">${this.filters.cycle ? 'Account transactions' : 'Transactions'}</h1>
               </div>
-              <div id="tx-header-actions" class="flex items-center gap-1">${this._renderHeaderActions()}</div>
+              <div class="flex items-center gap-1">
+                <div class="hidden lg:flex items-center gap-1 mr-3">${this._renderPeriodIcons(true)}</div>
+                <div id="tx-header-actions" class="flex items-center gap-1">${this._renderHeaderActions()}</div>
+              </div>
             </div>
             ${this._renderPeriodBar()}
           </div>
@@ -187,11 +202,11 @@ window.TransactionsPage = {
           <div id="fab-backdrop" class="hidden fixed inset-0 bg-slate-900/20 z-30" onclick="TransactionsPage.toggleQuickAddMenu(false)"></div>
           <div class="fixed bottom-6 right-5 z-40 flex flex-col items-end gap-3">
             <div id="fab-menu" class="hidden flex-col items-end gap-3">
-                <button onclick="TransactionsPage.handleQuickAdd('income')" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
+                <button onclick="TransactionsPage.handleQuickAdd('income', TransactionsPage._filteredAccountName())" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
                   <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-emerald-500 group-hover:text-white transition-all duration-200">รายรับ</span>
                   <div class="w-14 h-14 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-lg group-hover:bg-emerald-600 transition-all duration-200"><i data-lucide="plus" class="w-8 h-8"></i></div>
                 </button>
-                <button onclick="TransactionsPage.handleQuickAdd('expense')" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
+                <button onclick="TransactionsPage.handleQuickAdd('expense', TransactionsPage._filteredAccountName())" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
                   <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-rose-500 group-hover:text-white transition-all duration-200">รายจ่าย</span>
                   <div class="w-14 h-14 rounded-2xl bg-rose-500 text-white flex items-center justify-center shadow-lg group-hover:bg-rose-600 transition-all duration-200"><i data-lucide="minus" class="w-8 h-8"></i></div>
                 </button>
@@ -261,17 +276,37 @@ window.TransactionsPage = {
                 <button onclick="TransactionsPage.clearSearch()" class="text-sm bg-white/20 px-3 py-1 rounded-full hover:bg-white/30">ล้างการค้นหา</button>
               </div>`;
         }
+        const arrow = (step, icon, label) => `
+            <button onclick="TransactionsPage.changePeriod(${step})" class="p-2 hover:bg-black/10 rounded-full active:scale-90" aria-label="${label}">
+              <i data-lucide="${icon}" class="w-8 h-8"></i>
+            </button>`;
         return `
           ${f.cycle ? `<p class="bg-[#2196f3] text-center text-white font-bold tracking-wide uppercase px-4">${this._esc(f.cycle.name)}</p>` : ''}
-          <div class="bg-[#2196f3] pb-2 flex items-center justify-between px-6 text-white">
-            <button onclick="TransactionsPage.changePeriod(-1)" class="p-2 hover:bg-black/10 rounded-full active:scale-90" aria-label="Previous">
-              <i data-lucide="chevron-left" class="w-8 h-8"></i>
-            </button>
-            <span class="text-2xl">${this._periodLabel()}</span>
-            <button onclick="TransactionsPage.changePeriod(1)" class="p-2 hover:bg-black/10 rounded-full active:scale-90" aria-label="Next">
-              <i data-lucide="chevron-right" class="w-8 h-8"></i>
-            </button>
+          <div class="bg-[#2196f3] pb-2 px-4 flex items-center justify-center gap-2 text-white">
+            ${arrow(-1, 'chevron-left', 'Previous')}
+            <span class="text-2xl min-w-[240px] text-center whitespace-nowrap">${this._periodLabel()}</span>
+            ${arrow(1, 'chevron-right', 'Next')}
           </div>`;
+    },
+
+    setPeriod(period) {
+        this.filters.period = period;
+        this.filters.page = 1;
+        this.refresh();
+    },
+
+    // Weekly / Monthly / Yearly as calendar icons: white mobile header, or the blue title row on wide screens
+    _renderPeriodIcons(onBlue) {
+        const f = this.filters;
+        if (f.cycle || f.dateFrom || f.dateTo || this._hasSearch()) return '';
+        const off = onBlue ? 'text-white hover:bg-white/10' : 'text-slate-500 hover:bg-slate-100';
+        const on = onBlue ? 'bg-white text-[#2196f3] shadow-md' : 'bg-[#2196f3] text-white shadow-md';
+        return [['weeks', 'W', 'Weekly'], ['months', 'M', 'Monthly'], ['years', 'Y', 'Yearly']].map(([p, letter, name]) => `
+            <button onclick="TransactionsPage.setPeriod('${p}')" title="${name}" aria-label="${name}" aria-pressed="${f.period === p}"
+              class="w-8 h-8 rounded-full flex items-center justify-center ${f.period === p ? on : off}">
+              <i data-lucide="calendar" class="w-6 h-6"></i>
+              <span class="absolute inset-0 flex items-center justify-center pt-1 text-[9px] font-black">${letter}</span>
+            </button>`).join('');
     },
 
     // Card view like Fast Budget's Account transactions: amount due now and the net of this statement period (card payments left out)
@@ -290,9 +325,9 @@ window.TransactionsPage = {
     },
 
     // Opens a credit card's own transactions on the statement period that contains today
-    openCardView(card) {
+    openCardView(card, day = DB._msToDate(Date.now())) {
         const startDay = card.statement_date > 0 ? card.statement_date : 1;
-        const [year, month] = BillRules.statementMonthOf(startDay, DB._msToDate(Date.now()));
+        const [year, month] = BillRules.statementMonthOf(startDay, day);
         this.resetContextFilters({
             period: 'cycle', cycle: { name: card.bank_name, startDay, outstanding: card.outstanding_balance || 0 },
             types: { income: true, expense: true, transfer: true },
@@ -336,12 +371,15 @@ window.TransactionsPage = {
     },
 
     clearDateFilter() {
+        this.filters.onlyIds = null;
+        this.filters.contextLabel = null;
         this.filters.dateFrom = null;
         this.filters.dateTo = null;
         this.refresh();
     },
 
     clearContextFilter() {
+        this.filters.onlyIds = null;
         this.filters.accountId = null;
         this.filters.accountType = null;
         this.filters.contextLabel = null;
@@ -363,9 +401,11 @@ window.TransactionsPage = {
             contextLabel: null,
             adv: {},
             cycle: null,
+            onlyIds: null,
+            tempTypes: false,
             period: this.filters.period === 'cycle' ? 'months' : this.filters.period,
             // a card's view shows transfers (its payments); other views go back to hiding them
-            types: this.filters.cycle ? { income: true, expense: true, transfer: false } : this.filters.types,
+            types: this.filters.cycle || this.filters.tempTypes ? { income: true, expense: true, transfer: false } : this.filters.types,
             ...overrides
         };
         this.pendingCheckedStates = {};
@@ -427,6 +467,8 @@ window.TransactionsPage = {
     },
 
     _passesFilters(tx) {
+        // opened from an Overview chart: show exactly the rows that made up the bar
+        if (this.filters.onlyIds) return this.filters.onlyIds.includes(String(tx.id));
         const f = this.filters;
         if (tx.used === 0) return false;
         if (this.filters.cycle && tx.accounts?.name !== this.filters.cycle.name) return false;

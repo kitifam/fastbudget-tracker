@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
-  <title>FastBudget Online v2.2</title>
+  <title>FastBudget Online v2.3</title>
 
   <!-- TailwindCSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -70,6 +70,7 @@
     </button>
     <h1 id="mobile-page-title" class="font-semibold text-slate-800">FastBudget</h1>
     <div class="flex items-center gap-1">
+      <div id="mobile-tx-period" class="hidden"></div>
       <div id="mobile-period-nav" class="hidden">
         <div class="flex items-center gap-1">
           <button onclick="OverviewPage.changePeriod?.(-1)" aria-label="Previous period"
@@ -207,7 +208,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
-  <script src="js/config.js?v=24"></script>
+  <script src="js/config.js?v=25"></script>
   <script src="js/bank-brands.js?v=2"></script>
   <script>
     if (window.AppConfig) {
@@ -222,10 +223,10 @@
   <script src="js/db.js?v=32"></script>
   <script src="js/fb-backup.js?v=1"></script>
   <script src="js/fb-sync.js?v=3"></script>
-  <script src="js/components/transactions.js?v=32"></script>
+  <script src="js/components/transactions.js?v=36"></script>
   <script src="js/components/accounts.js?v=24"></script>
   <script src="js/components/investments.js?v=31"></script>
-  <script type="text/babel" src="js/components/overview.jsx?v=41"></script>
+  <script type="text/babel" src="js/components/overview.jsx?v=42"></script>
   <script src="js/components/creditcards.js?v=22"></script>
   <script src="js/components/schedules.js?v=5"></script>
   <script src="js/bill-rules.js?v=4"></script>
@@ -234,7 +235,7 @@
   <script src="js/components/notify.js?v=1"></script>
   <script src="js/components/budgets.js?v=6"></script>
   <script src="js/components/preferences.js?v=6"></script>
-  <script src="js/components/summary.js?v=8"></script>
+  <script src="js/components/summary.js?v=9"></script>
   <script src="js/components/reports.js?v=6"></script>
   <script src="js/components/forecast.js?v=1"></script>
   <script src="js/components/settings.js?v=13"></script>
@@ -390,6 +391,7 @@
         if (_titleEl) _titleEl.textContent = _pageTitles[page] || page;
         document.getElementById('mobile-period-nav')?.classList.toggle('hidden', page !== 'overview' && page !== 'dashboard');
 
+        document.getElementById('mobile-tx-period')?.classList.toggle('hidden', page !== 'transactions');
         await fadeOutCurrent(content);
         content.innerHTML = '';
         delayedSpinner = setTimeout(() => {

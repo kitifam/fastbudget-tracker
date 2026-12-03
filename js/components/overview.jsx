@@ -44,7 +44,7 @@ const summaryTotals = ({ title, from, to }) => {
   const sums = {};
   DB._query(sql + ' GROUP BY i_e', params).forEach(r => { sums[r.i_e] = r.v; });
   const income = sums[1] || 0, expense = sums[0] || 0;
-  return { title, income, expense, total: income - expense };
+  return { title, from, to, income, expense, total: income - expense };
 };
 
 const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allCategories }) => {
@@ -680,24 +680,6 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     }
   };
 
-  const handleToggleDrillDown = (field, value) => {
-    setDrillDown(prev => {
-      const newVal = prev[field] === value ? null : value;
-      return { ...prev, [field]: newVal };
-    });
-  };
-
-  const handleToggleDateTime = (dateKey, typeValue) => {
-    setDrillDown(prev => {
-      // ถ้าคลิกซ้ำที่เดิม (ทั้งวันและประเภท) ให้ล้างค่า
-      if (prev.date === dateKey && prev.type === typeValue) {
-        return { ...prev, date: null, type: null };
-      }
-      // ถ้าคลิกวันเดิมแต่เปลี่ยนประเภท หรือเปลี่ยนวัน
-      return { ...prev, date: dateKey, type: typeValue };
-    });
-  };
-
   const renderSavingsLabel = (props) => {
     const { x, y, value } = props;
     if (value === undefined || value === 0) return null;
@@ -723,6 +705,78 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     navigate('transactions');
   };
 
+  // Opens Transactions on just what the clicked item is made of
+  const openFiltered = (filters, event) => {
+    event?.stopPropagation?.();
+    if (!window.TransactionsPage) return;
+    rememberScroll();
+    window.TransactionsPage.resetContextFilters(filters);
+    navigate('transactions');
+  };
+
+  const openRange = (slot, type, event) => openFiltered({
+    dateFrom: slot.from || '1900-01-01', dateTo: slot.to || '2999-12-31',
+    types: { income: type !== 'expense', expense: type !== 'income', transfer: false }
+  }, event);
+
+  const openAccount = (name, event) => {
+    const account = DB._query('SELECT _id AS id FROM account WHERE name = ?', [name])[0];
+    if (!account) return;
+    const [y, m, d] = anchorStr.split('-').map(Number);
+    openFiltered({
+      accountId: account.id, contextLabel: name, period: 'years', selectedYear: y, selectedMonth: m - 1, selectedDay: d,
+      types: { income: true, expense: true, transfer: true }, tempTypes: true
+    }, event);
+  };
+
+  const openCardBill = (row, event) => {
+    event.stopPropagation();
+    DB.getCreditCards(userId).then(cards => {
+      const card = cards.find(c => c.id === row.id);
+      if (!card) return;
+      const period = BillRules.statementForDue(card.statement_date > 0 ? card.statement_date : 1, row.date);
+      rememberScroll();
+      TransactionsPage.openCardView(card, period.end);
+    });
+  };
+
+  const openBudget = (id, event) => {
+    event.stopPropagation();
+    const [y, m] = anchorStr.split('-').map(Number);
+    const budget = BudgetsPage._budgetRows([y, m - 1]).find(b => String(b.id) === String(id));
+    if (!budget) return;
+    rememberScroll();
+    navigate('summary').then(() => SummaryPage.open({
+      kind: 'cat-tx', title: budget.title, names: budget.cats, ei: 0,
+      from: toLocalDateStr(budget.start), to: toLocalDateStr(budget.end), account: budget.account || '', returnTo: 'overview'
+    }));
+  };
+
+  const openRows = (rows, label) => {
+    if (!rows.length) return;
+    openFiltered({
+      dateFrom: toLocalDateStr(dateRange.start), dateTo: toLocalDateStr(dateRange.end),
+      onlyIds: rows.map(t => String(t.id)), contextLabel: label
+    });
+  };
+
+  // dateKey of a chart bar: the day (weekly), week number from 0 (monthly) or month 0-11 (yearly)
+  const inBar = (t, key) => {
+    if (viewMode === 'weekly') return t.date === key;
+    const d = new Date(t.date);
+    if (viewMode === 'yearly') return d.getMonth() === key;
+    return Math.floor(Math.abs(d - dateRange.start) / 86400000 / 7) === key;
+  };
+  const openDateBar = (bar, type) => openRows(globalFilteredData.filter(t => t.type === type && inBar(t, bar.dateKey)), `${bar.name} ${type}`);
+
+  const openGroupBar = (field, name) => {
+    const type = currentMetric === 'Net' ? 'expense' : currentMetric.toLowerCase();
+    const top = allocationData.map(d => d.name);
+    const key = t => (field === 'category' ? t.categories?.name : t.accounts?.name) || 'อื่นๆ';
+    openRows(dateFilteredData.filter(t => t.type === type
+      && (field === 'category' && name === 'Others' ? !top.includes(key(t)) : key(t) === name)), name);
+  };
+
   const handleQuickAdd = useCallback(async (type) => {
     if (window.TransactionsPage) await window.TransactionsPage.handleQuickAdd(type);
   }, []);
@@ -734,12 +788,13 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   const catColor = t => (t.categories && t.categories.color) || (window.TransactionsPage ? TransactionsPage._categoryColor(t.categories && t.categories.icon) : '#94a3b8');
 
   const MonthSummary = ({ month }) => {
+    const pick = type => ({ onClick: e => openRange(month, type, e) });
     const empty = month.income === 0 && month.expense === 0;
     const pie = empty
       ? [{ name: 'empty', value: 1, color: '#e2e8f0' }]
       : [{ name: 'Income', value: month.income, color: '#4caf50' }, { name: 'Expenses', value: month.expense, color: '#f44336' }];
     return (
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 rounded-xl hover:bg-slate-50" onClick={e => openRange(month, null, e)}>
         <h5 className="font-bold text-slate-800 text-sm md:text-base mb-2">{month.title}</h5>
         <div className="flex items-center gap-1.5 sm:gap-2">
           <div className="w-6 h-12 shrink-0">
@@ -752,10 +807,10 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
             </ResponsiveContainer>
           </div>
           <dl className="flex-1 min-w-0 grid grid-cols-[auto_1fr] gap-x-1 sm:gap-x-2 gap-y-0.5 text-xs md:text-sm">
-            <dt title="Income" aria-label="Income" className="flex items-center"><i key="inc" data-lucide="arrow-down-left" className="w-4 h-4 text-emerald-500"></i></dt>
-            <dd className={`text-right font-medium truncate ${month.income ? 'text-emerald-600' : 'text-slate-700'}`}>{money0(month.income)}</dd>
-            <dt title="Expenses" aria-label="Expenses" className="flex items-center"><i key="exp" data-lucide="arrow-up-right" className="w-4 h-4 text-rose-500"></i></dt>
-            <dd className={`text-right font-medium truncate ${month.expense ? 'text-rose-600' : 'text-slate-700'}`}>{month.expense ? '-' : ''}{money0(month.expense)}</dd>
+            <dt {...pick('income')} title="Income" aria-label="Income" className="flex items-center"><i key="inc" data-lucide="arrow-down-left" className="w-4 h-4 text-emerald-500"></i></dt>
+            <dd {...pick('income')} className={`text-right font-medium truncate ${month.income ? 'text-emerald-600' : 'text-slate-700'}`}>{money0(month.income)}</dd>
+            <dt {...pick('expense')} title="Expenses" aria-label="Expenses" className="flex items-center"><i key="exp" data-lucide="arrow-up-right" className="w-4 h-4 text-rose-500"></i></dt>
+            <dd {...pick('expense')} className={`text-right font-medium truncate ${month.expense ? 'text-rose-600' : 'text-slate-700'}`}>{month.expense ? '-' : ''}{money0(month.expense)}</dd>
             <dt title="Total" aria-label="Total" className="flex items-center"><i key="tot" data-lucide="equal" className="w-4 h-4 text-slate-500"></i></dt>
             <dd className={`text-right font-bold truncate ${month.total > 0 ? 'text-emerald-600' : month.total < 0 ? 'text-rose-600' : 'text-slate-700'}`}>{money0(month.total)}</dd>
           </dl>
@@ -812,13 +867,15 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       const idx = chosen[i] >= 0 ? chosen[i] : rows.findIndex((b, j) => !chosen.includes(j) && !picked.includes(j));
       if (idx >= 0) picked.push(idx);
     }
-    return picked.map(i => BudgetsPage._renderBudgetRow(rows[i], i, isCurrent ? today : null, "navigate('budgets')", false))
+    return picked.map(i => BudgetsPage._renderBudgetRow(rows[i], i, isCurrent ? today : null, `window.OverviewPage.openBudget('${rows[i].id}', event)`, false))
       .join('<div class="mx-1 border-t border-slate-200"></div>');
   }, [recentRows, anchorStr, JSON.stringify(budgetsCfg)]);
 
   useEffect(() => {
     if (window.lucide) lucide.createIcons();
   }, [budgetHtml]);
+
+  window.OverviewPage.openBudget = openBudget;
 
   const CardHeader = ({ title, cardKey }) => (
     <div className="relative flex items-center justify-center mb-3">
@@ -960,7 +1017,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
            className={`${appCard} cursor-pointer hover:shadow-md transition-shadow`}>
         <CardHeader title="Accounts" cardKey="accounts" />
         {accountRows.map(a => (
-          <div key={a.name} className="flex items-center justify-between gap-3 py-2 border-t border-slate-200 first:border-0">
+          <div key={a.name} onClick={e => openAccount(a.name, e)} className="flex items-center justify-between gap-3 py-2 border-t border-slate-200 first:border-0 hover:bg-slate-50">
             <div className="min-w-0">
               <p className="text-lg text-slate-800 truncate">{a.name}</p>
               <p className="text-sm text-slate-500">Last used: {a.lastUsed ? mdy(a.lastUsed) : '-'}</p>
@@ -1005,7 +1062,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
         {bills.rows.length === 0
           ? <p className="text-center text-slate-400 py-6">ไม่มีรายการเตือน</p>
           : bills.rows.slice(0, billsCfg.count).map(r => (
-            <div key={`${r.source}-${r.id}`} className="flex items-center justify-between gap-3 py-2 border-t border-slate-200 first:border-0">
+            <div key={`${r.source}-${r.id}`} onClick={r.source === 'card' ? e => openCardBill(r, e) : undefined} className="flex items-center justify-between gap-3 py-2 border-t border-slate-200 first:border-0 hover:bg-slate-50">
               <div className="min-w-0">
                 <p className="text-lg text-slate-800 truncate">{r.name}</p>
                 <p className="text-sm text-slate-500">{r.date.replace(/-/g, '/')}<span dangerouslySetInnerHTML={{ __html: BillsPage.whenBadge(r, bills.today) }} /></p>
@@ -1035,7 +1092,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                 <Tooltip cursor={{ fill: '#f1f5f9' }} formatter={(val, name) => name === "SavingsRate" ? [`${Number(val).toFixed(1)}%`, "Savings Rate"] : [Number(val).toLocaleString(), name]} contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)', padding: '12px' }} />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: '10px', paddingTop: '15px' }} />
                 {currentMetric === 'Income' || currentMetric === 'Net' ? (
-                  <Bar yAxisId="money" dataKey="Income" fill="#60d394" radius={[6, 6, 0, 0]} barSize={24} onClick={(d) => handleToggleDateTime(d.dateKey, 'income')} cursor="pointer">
+                  <Bar yAxisId="money" dataKey="Income" fill="#60d394" radius={[6, 6, 0, 0]} barSize={24} onClick={(d) => openDateBar(d, 'income')} cursor="pointer">
                     {efficiencyData.map((entry, index) => {
                       const isSelected = drillDown.date === entry.dateKey && drillDown.type === 'income';
                       const hasSpecificSelection = drillDown.date !== null || drillDown.type !== null;
@@ -1045,7 +1102,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                   </Bar>
                 ) : null}
                 {currentMetric === 'Expense' || currentMetric === 'Net' ? (
-                  <Bar yAxisId="money" dataKey="Expense" fill="#ff686b" radius={[6, 6, 0, 0]} barSize={24} onClick={(d) => handleToggleDateTime(d.dateKey, 'expense')} cursor="pointer">
+                  <Bar yAxisId="money" dataKey="Expense" fill="#ff686b" radius={[6, 6, 0, 0]} barSize={24} onClick={(d) => openDateBar(d, 'expense')} cursor="pointer">
                     {efficiencyData.map((entry, index) => {
                       const isSelected = drillDown.date === entry.dateKey && drillDown.type === 'expense';
                       const hasSpecificSelection = drillDown.date !== null || drillDown.type !== null;
@@ -1076,7 +1133,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                   <YAxis fontSize={10} axisLine={false} tickLine={false} tickFormatter={(v) => v >= 1000 ? (v / 1000) + 'k' : v} />
                   <Tooltip cursor={{ fill: '#f8fafc' }} formatter={(val) => Number(val).toLocaleString()} />
                   <ReferenceLine y={trendData[0]?.Average} stroke="#fb7185" strokeDasharray="3 3" label={{ position: 'right', value: 'AVG', fill: '#fb7185', fontSize: 10, fontWeight: 'bold' }} />
-                  <Bar dataKey="Expense" radius={[4, 4, 0, 0]} barSize={30} onClick={(d) => handleToggleDrillDown('date', d.dateKey)} cursor="pointer">
+                  <Bar dataKey="Expense" radius={[4, 4, 0, 0]} barSize={30} onClick={(d) => openDateBar(d, 'expense')} cursor="pointer">
                     {trendData.map((entry, index) => (
                       <Cell key={`cell-weekly-${index}`} fill={entry.Expense > entry.Average ? '#fb7185' : '#2dd4bf'} />
                     ))}
@@ -1106,7 +1163,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                   <YAxis fontSize={10} axisLine={false} tickLine={false} tickFormatter={(v) => v >= 1000 ? (v / 1000) + 'k' : v} />
                   <Tooltip cursor={{ fill: '#f8fafc' }} formatter={(val) => Number(val).toLocaleString()} />
                   <Legend iconType="circle" wrapperStyle={{ fontSize: '10px', paddingTop: '10px' }} />
-                  <Bar dataKey="Expense" radius={[4, 4, 0, 0]} barSize={25} onClick={(d) => handleToggleDrillDown('date', d.dateKey)} cursor="pointer" name="This Year">
+                  <Bar dataKey="Expense" radius={[4, 4, 0, 0]} barSize={25} onClick={(d) => openDateBar(d, 'expense')} cursor="pointer" name="This Year">
                     {trendData.map((entry, index) => (
                       <Cell key={`cell-yearly-${index}`} fill={entry.isTopMonth ? '#f59e0b' : '#c4b5fd'} />
                     ))}
@@ -1128,7 +1185,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
               <PieChart>
                 <Pie
                   data={allocationData} cx="50%" cy="50%" innerRadius={narrowPie ? 36 : 57} outerRadius={narrowPie ? 62 : 100} paddingAngle={2} dataKey="value" stroke="none"
-                  onClick={(d) => handleToggleDrillDown('category', d.name)} cursor="pointer"
+                  onClick={(d) => openGroupBar('category', d.name)} cursor="pointer"
                   labelLine={{ stroke: '#94a3b8', strokeWidth: 1 }}
                   label={(props) => {
                     const { x, y, name, textAnchor, percent } = props;
@@ -1164,7 +1221,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                 <XAxis type="number" fontSize={10} axisLine={false} tickLine={false} />
                 <YAxis dataKey="name" type="category" width={100} fontSize={10} axisLine={false} tickLine={false} interval={0} tick={{ fill: '#64748b' }} />
                 <Tooltip cursor={{ fill: '#f8fafc' }} formatter={(val) => Number(val).toLocaleString()} />
-                <Bar dataKey="value" radius={[0, 6, 6, 0]} onClick={(d) => handleToggleDrillDown('category', d.name)} cursor="pointer" barSize={22} label={renderRankingLabel}>
+                <Bar dataKey="value" radius={[0, 6, 6, 0]} onClick={(d) => openGroupBar('category', d.name)} cursor="pointer" barSize={22} label={renderRankingLabel}>
                   {categoryRanking.map((entry, index) => {
                     const isSelected = drillDown.category === entry.name;
                     const hasSelection = drillDown.category !== null;
@@ -1185,7 +1242,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                 <XAxis type="number" fontSize={10} axisLine={false} tickLine={false} />
                 <YAxis dataKey="name" type="category" width={100} fontSize={10} axisLine={false} tickLine={false} interval={0} tick={{ fill: '#64748b' }} />
                 <Tooltip cursor={{ fill: '#f8fafc' }} formatter={(val) => Number(val).toLocaleString()} />
-                <Bar dataKey="value" radius={[0, 6, 6, 0]} onClick={(d) => handleToggleDrillDown('account', d.name)} cursor="pointer" barSize={22} label={renderRankingLabel}>
+                <Bar dataKey="value" radius={[0, 6, 6, 0]} onClick={(d) => openGroupBar('account', d.name)} cursor="pointer" barSize={22} label={renderRankingLabel}>
                   {accountWeight.map((entry, index) => {
                     const isSelected = drillDown.account === entry.name;
                     const hasSelection = drillDown.account !== null;
