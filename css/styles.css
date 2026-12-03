@@ -25,6 +25,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Anything wider than the screen makes mobile browsers zoom the whole page out */
+#page-content {
+  overflow-x: clip;
+}
+
 /* Page transition — fade in เมื่อเปลี่ยนหน้า */
 .page-transition {
   animation: fadeIn 0.3s ease-out;

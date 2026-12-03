@@ -808,7 +808,12 @@ window.TransactionsPage = {
             <div id="cat-picker" class="fixed inset-0 z-[120] flex items-center justify-center p-4">
                 <div class="absolute inset-0 bg-black/40" onclick="TransactionsPage._closeCategoryPicker()"></div>
                 <div class="relative w-full max-w-md max-h-[85vh] bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-fade-in-up">
-                    <div class="py-4 text-center text-white text-lg font-bold shrink-0" style="background-color:${headerBg}">Select category</div>
+                    <div class="relative py-4 text-center text-white text-lg font-bold shrink-0" style="background-color:${headerBg}">Select category
+                        ${!this._modalTx?.id ? `
+                        <button onclick="TransactionsPage._renderStepTemplates('${this._modalType}')" class="p-2 hover:bg-white/20 rounded-full" style="position:absolute;right:12px;top:10px" title="Templates" aria-label="Templates">
+                            <i data-lucide="star" class="w-5 h-5"></i>
+                        </button>` : ''}
+                    </div>
                     <div id="cat-picker-list" class="overflow-y-auto py-2"></div>
                 </div>
             </div>`);
