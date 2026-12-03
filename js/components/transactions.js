@@ -270,14 +270,20 @@ window.TransactionsPage = {
             return `
               <div class="bg-[#2196f3] border-t border-white/20 py-3 px-5 text-white text-sm flex items-center justify-between">
                 <span class="flex items-center gap-2"><i data-lucide="calendar" class="w-4 h-4"></i>${f.dateFrom || '...'} - ${f.dateTo || '...'}</span>
-                <button onclick="TransactionsPage.clearDateFilter()" class="text-xs bg-white/20 px-3 py-1 rounded-full hover:bg-white/30">Reset</button>
+                <span class="flex items-center gap-2">
+                  ${this._renderAmountSort()}
+                  <button onclick="TransactionsPage.clearDateFilter()" class="text-xs bg-white/20 px-3 py-1 rounded-full hover:bg-white/30">Reset</button>
+                </span>
               </div>`;
         }
         if (this._hasSearch()) {
             return `
               <div class="bg-[#2196f3] border-t border-white/20 py-3 px-5 text-white flex items-center justify-between">
                 <span class="flex items-center gap-2 text-base"><i data-lucide="search" class="w-5 h-5"></i>ผลการค้นหา</span>
-                <button onclick="TransactionsPage.clearSearch()" class="text-sm bg-white/20 px-3 py-1 rounded-full hover:bg-white/30">ล้างการค้นหา</button>
+                <span class="flex items-center gap-2">
+                  ${this._renderAmountSort()}
+                  <button onclick="TransactionsPage.clearSearch()" class="text-sm bg-white/20 px-3 py-1 rounded-full hover:bg-white/30">ล้างการค้นหา</button>
+                </span>
               </div>`;
         }
         const arrow = (step, icon, label) => `
@@ -286,11 +292,33 @@ window.TransactionsPage = {
             </button>`;
         return `
           ${f.cycle ? `<p class="bg-[#2196f3] text-center text-white font-bold tracking-wide uppercase px-4">${this._esc(f.cycle.name)}</p>` : ''}
-          <div class="bg-[#2196f3] pb-2 px-4 flex items-center justify-center gap-2 text-white">
+          <div class="relative bg-[#2196f3] pb-2 px-4 flex items-center justify-center gap-1 sm:gap-2 text-white">
             ${arrow(-1, 'chevron-left', 'Previous')}
-            <span class="text-2xl min-w-[240px] text-center whitespace-nowrap">${this._periodLabel()}</span>
+            <span class="text-xl sm:text-2xl min-w-[170px] sm:min-w-[240px] text-center whitespace-nowrap">${this._periodLabel()}</span>
             ${arrow(1, 'chevron-right', 'Next')}
+            <span class="absolute right-1 sm:right-4 top-1/2 -translate-y-1/2 -mt-1">${this._renderAmountSort()}</span>
           </div>`;
+    },
+
+    _renderAmountSort() {
+        const [icon, label] = {
+            desc: ['arrow-down-wide-narrow', 'เรียงจำนวนเงิน: มากไปน้อย'],
+            asc: ['arrow-up-narrow-wide', 'เรียงจำนวนเงิน: น้อยไปมาก']
+        }[this.filters.amountSort] || ['arrow-up-down', 'เรียงตามจำนวนเงิน'];
+        return `
+            <button onclick="TransactionsPage.cycleAmountSort()" title="${label}" aria-label="${label}"
+              class="w-8 h-8 rounded-full flex items-center justify-center ${this.filters.amountSort ? 'bg-white text-[#2196f3] shadow-md' : 'bg-white/20 text-white hover:bg-white/30'}">
+              <i data-lucide="${icon}" class="w-4 h-4"></i>
+            </button>`;
+    },
+
+    // Largest first -> smallest first -> off; sorts inside each month and replaces the header sort
+    cycleAmountSort() {
+        const f = this.filters;
+        f.amountSort = !f.amountSort ? 'desc' : f.amountSort === 'desc' ? 'asc' : null;
+        f.sortBy = 'date';
+        f.ascending = false;
+        this.refresh();
     },
 
     setPeriod(period) {
@@ -406,6 +434,7 @@ window.TransactionsPage = {
             adv: {},
             cycle: null,
             onlyIds: null,
+            amountSort: null,
             tempTypes: false,
             period: this.filters.period === 'cycle' ? 'months' : this.filters.period,
             // a card's view shows transfers (its payments); other views go back to hiding them
@@ -436,6 +465,7 @@ window.TransactionsPage = {
     // Date -> value, smallest first -> value, largest first -> date
     cycleSort() {
         const f = this.filters;
+        f.amountSort = null;
         if (f.sortBy !== 'amount') { f.sortBy = 'amount'; f.ascending = true; }
         else if (f.ascending) f.ascending = false;
         else { f.sortBy = 'date'; f.ascending = false; }
@@ -550,14 +580,16 @@ window.TransactionsPage = {
                 : `<div class="p-12 text-center text-slate-400 text-sm">ไม่พบรายการ</div>`);
         }
 
-        const byDay = ['months', 'days', 'weeks', 'cycle'].includes(f.period);
+        const dayPeriod = ['months', 'days', 'weeks', 'cycle'].includes(f.period);
+        // sorting by amount groups by month, so there is something to sort within
+        const byDay = dayPeriod && !f.amountSort;
         const keyOf = tx => byDay ? tx.date.substring(0, 10) : tx.date.substring(0, 7);
         const groups = {};
         txs.forEach(tx => (groups[keyOf(tx)] = groups[keyOf(tx)] || []).push(tx));
 
         // Like the app, the year view lists every month (up to the current one), even with no entries
         const plainPeriod = !f.dateFrom && !f.dateTo && !this._hasSearch() && !window.Prefs?.get('tx.hideEmpty', false);
-        if (plainPeriod && !byDay) {
+        if (plainPeriod && !dayPeriod) {
             const now = new Date();
             const y = f.selectedYear;
             const lastMonth = y === now.getFullYear() ? now.getMonth() : (y > now.getFullYear() ? -1 : 11);
@@ -574,7 +606,10 @@ window.TransactionsPage = {
             const label = byDay
                 ? new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
                 : new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-            return this._groupHeader(label, groups[k]) + groups[k].map(tx => this._renderTransactionRow(tx)).join('');
+            const rows = f.amountSort
+                ? [...groups[k]].sort((a, b) => (this._signed(a) - this._signed(b)) * (f.amountSort === 'asc' ? 1 : -1))
+                : groups[k];
+            return this._groupHeader(label, rows) + rows.map(tx => this._renderTransactionRow(tx)).join('');
         }).join('');
     },
 
@@ -704,6 +739,7 @@ window.TransactionsPage = {
         const f = this.filters;
         f.period = document.getElementById('flt-period').value;
         f.sortBy = document.getElementById('flt-order').value;
+        f.amountSort = null;
         f.ascending = document.getElementById('flt-dir').value === 'asc';
         f.showChecked = on('flt-checked');
         f.showUnchecked = on('flt-unchecked');

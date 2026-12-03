@@ -4,7 +4,10 @@ const {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, ComposedChart, Line, Area, AreaChart, ReferenceLine
 } = Recharts;
 
-const CATEGORY_COLORS = ['#ef4444', '#3b82f6', '#4ade80', '#f59e0b', '#facc15', '#a3e635', '#818cf8', '#fb7185', '#2dd4bf', '#a78bfa'];
+// 11 ring slices on Net Allocation; 'Others' is always grey
+const RING_COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#eab308', '#6366f1', '#84cc16', '#0ea5e9'];
+// tiles around the ring: top row, both sides, bottom row
+const RING_SLOTS = [[1, 1], [2, 1], [3, 1], [4, 1], [1, 2], [4, 2], [1, 3], [4, 3], [1, 4], [2, 4], [3, 4], [4, 4]];
 const BLUE_PALETTE = ['#0D47A1', '#1565C0', '#1976D2', '#1E88E5', '#2196F3', '#42A5F5', '#64B5F6', '#90CAF9', '#BBDEFB', '#E3F2FD'];
 const ORANGE_PALETTE = ['#E65100', '#EF6C00', '#F57C00', '#FB8C00', '#FF9800', '#FFA726', '#FFB74D', '#FFCC80', '#FFE0B2', '#FFF3E0'];
 const OVERVIEW_TX_RULES = window.TransactionRules;
@@ -326,24 +329,24 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       map[cat] = (map[cat] || 0) + Math.abs(parseFloat(t.amount));
     });
     const sortedNames = Object.keys(map).sort((a, b) => map[b] - map[a]);
-    const top = sortedNames.slice(0, 7).map(name => ({ name, value: map[name] }));
-    const others = sortedNames.slice(7).reduce((s, name) => s + map[name], 0);
+    const top = sortedNames.slice(0, 11).map(name => ({ name, value: map[name] }));
+    const others = sortedNames.slice(11).reduce((s, name) => s + map[name], 0);
     const result = top;
     if (others > 0) result.push({ name: 'Others', value: others });
     return result;
   }, [dateFilteredData, currentMetric]);
 
   const filteredData = useMemo(() => {
-    // ดึงรายชื่อหมวดหมู่ที่ติด Top 7 เพื่อใช้สำหรับกรณีคลิก 'Others'
-    const top7Categories = allocationData.filter(d => d.name !== 'Others').map(d => d.name);
+    // ดึงรายชื่อหมวดหมู่ที่ติดอันดับ เพื่อใช้สำหรับกรณีคลิก 'Others'
+    const topCategories = allocationData.filter(d => d.name !== 'Others').map(d => d.name);
 
     return dateFilteredData.filter(t => {
       const cat = (t.categories && t.categories.name) ? t.categories.name : 'อื่นๆ';
 
       if (drillDown.category) {
         if (drillDown.category === 'Others') {
-          // ถ้าเลือก 'Others' ให้แสดงรายการที่ไม่อยู่ใน Top 7
-          if (top7Categories.includes(cat)) return false;
+          // ถ้าเลือก 'Others' ให้แสดงรายการที่ไม่อยู่ในอันดับ
+          if (topCategories.includes(cat)) return false;
         } else {
           // ถ้าเลือกหมวดหมู่ปกติ
           if (cat !== drillDown.category) return false;
@@ -609,7 +612,6 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
 
   // On phones the outside labels of the donut were cut off at the card edge, so shrink it and shorten the names
-  const narrowPie = window.innerWidth < 640;
 
   const renderCustomLabel = (props) => {
     const { x, y, width, height, value, index, maxLabels } = props;
@@ -783,6 +785,29 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   // Fast Budget icon names (ic_*) -> lucide icon + colour, same mapping as the rest of the app
   const catIcon = t => window.TransactionsPage ? TransactionsPage._safeIcon((t.categories && t.categories.icon) || 'tag') : 'tag';
   const catColor = t => (t.categories && t.categories.color) || (window.TransactionsPage ? TransactionsPage._categoryColor(t.categories && t.categories.icon) : '#94a3b8');
+
+  const ringTotal = allocationData.reduce((s, d) => s + d.value, 0);
+  const ringLength = 2 * Math.PI * 40;
+  let ringStart = 0;
+  const ringItems = allocationData.map((d, i) => {
+    const others = d.name === 'Others';
+    const row = !others && dateFilteredData.find(t => (t.categories?.name || 'อื่นๆ') === d.name);
+    const length = (d.value / ringTotal) * ringLength;
+    const item = {
+      ...d, length, start: ringStart,
+      label: others ? 'อื่นๆ' : row.categories?.name || 'ไม่มีหมวด',
+      icon: others ? 'more-horizontal' : catIcon(row),
+      color: others ? '#94a3b8' : RING_COLORS[i],
+      opacity: !drillDown.category || drillDown.category === d.name ? 1 : 0.3
+    };
+    ringStart += length;
+    return item;
+  });
+  const periodTotal = type => dateFilteredData.filter(t => t.type === type).reduce((s, t) => s + Math.abs(parseFloat(t.amount)), 0);
+
+  useEffect(() => {
+    if (window.lucide) lucide.createIcons();
+  }, [allocationData, isLoading]);
 
   const MonthSummary = ({ month }) => {
     const pick = type => ({ onClick: e => openRange(month, type, e) });
@@ -1175,37 +1200,36 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
       {/* CHARTS ROW 2: Allocation, Rankings, Weights */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:col-span-2" style={sectionStyle('charts2')}>
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-purple-50 flex flex-col h-[420px]">
-          <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest mb-6 opacity-80">{currentMetric} Allocation</h4>
-          <div className="flex-1 w-full h-full min-h-[320px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={allocationData} cx="50%" cy="50%" innerRadius={narrowPie ? 36 : 57} outerRadius={narrowPie ? 62 : 100} paddingAngle={2} dataKey="value" stroke="none"
-                  onClick={(d) => openGroupBar('category', d.name)} cursor="pointer"
-                  labelLine={{ stroke: '#94a3b8', strokeWidth: 1 }}
-                  label={(props) => {
-                    const { x, y, name, textAnchor, percent } = props;
-                    const percentage = (percent * 100).toFixed(0);
-                    const maxName = narrowPie ? 7 : 10;
-                    const displayName = name.length > maxName ? name.substring(0, maxName - 1) + '..' : name;
-                    return (
-                      <text x={x} y={y} fill="#333" textAnchor={textAnchor} dominantBaseline="central" fontSize={9} fontWeight="bold">
-                        {`${displayName} (${percentage}%)`}
-                      </text>
-                    );
-                  }}
-                >
-                  {allocationData.map((entry, index) => {
-                    const isSelected = drillDown.category === entry.name;
-                    const hasSelection = drillDown.category !== null;
-                    // ปรับ opacity ให้ส่วนที่เหลือจางลงเหลือ 30% (0.3) เมื่อมีการเลือก
-                    return <Cell key={`cell-${index}`} fill={CATEGORY_COLORS[index % CATEGORY_COLORS.length]} fillOpacity={isSelected ? 1 : (hasSelection ? 0.3 : 1)} />;
-                  })}
-                </Pie>
-                <Tooltip formatter={(val) => Number(val).toLocaleString()} />
-              </PieChart>
-            </ResponsiveContainer>
+        <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-purple-50 flex flex-col lg:h-[420px]">
+          <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest mb-3 opacity-80">{currentMetric} Allocation</h4>
+          <div className="flex-1 grid grid-cols-4 gap-1" style={{ gridTemplateRows: `repeat(${ringItems.length > 8 ? 4 : 3}, minmax(78px, 1fr))` }}>
+            <div className="relative flex items-center justify-center min-w-0 min-h-0" style={{ gridColumn: '2 / 4', gridRow: '2 / 4' }}>
+              <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full -rotate-90">
+                {ringItems.length === 0 && <circle cx="50" cy="50" r="40" fill="none" stroke="#e2e8f0" strokeWidth="14" />}
+                {ringItems.map(d => (
+                  <circle key={d.name} cx="50" cy="50" r="40" fill="none" stroke={d.color} strokeWidth="14" opacity={d.opacity} className="cursor-pointer"
+                    strokeDasharray={`${Math.max(d.length - (ringItems.length > 1 ? 1 : 0), 0.5)} ${ringLength}`} strokeDashoffset={-d.start}
+                    onClick={() => openGroupBar('category', d.name)}>
+                    <title>{`${d.label} ${money2(d.value)} (${Math.round((d.value / ringTotal) * 100)}%)`}</title>
+                  </circle>
+                ))}
+              </svg>
+              <div className="relative text-center leading-tight pointer-events-none">
+                <div className="text-sm font-bold text-rose-600">{money0(periodTotal('expense'))}</div>
+                <div className="text-sm font-bold text-emerald-600">{money0(periodTotal('income'))}</div>
+              </div>
+            </div>
+            {ringItems.map((d, i) => (
+              <button key={d.name} type="button" onClick={() => openGroupBar('category', d.name)} title={d.label}
+                className="flex flex-col items-center justify-center min-w-0 rounded-xl hover:bg-slate-50"
+                style={{ gridColumn: RING_SLOTS[i][0], gridRow: RING_SLOTS[i][1], opacity: d.opacity }}>
+                <span className="w-full truncate text-[11px] text-slate-600">{d.label}</span>
+                <span className="my-0.5 w-9 h-9 rounded-full flex items-center justify-center text-white" style={{ background: d.color }}>
+                  <span key={d.icon} className="flex" dangerouslySetInnerHTML={{ __html: `<i data-lucide="${d.icon}" class="w-5 h-5"></i>` }} />
+                </span>
+                <span className="w-full truncate text-[11px] font-bold" style={{ color: d.color }}>{money0(d.value)}</span>
+              </button>
+            ))}
           </div>
         </div>
 
