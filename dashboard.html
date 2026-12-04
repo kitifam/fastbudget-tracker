@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
-  <title>FastBudget Online v2.9</title>
+  <title>FastBudget Online v2.10</title>
 
   <!-- TailwindCSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -208,7 +208,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
-  <script src="js/config.js?v=31"></script>
+  <script src="js/config.js?v=32"></script>
   <script src="js/bank-brands.js?v=2"></script>
   <script>
     if (window.AppConfig) {
@@ -666,6 +666,44 @@
       document.getElementById('db-picker-overlay').classList.add('hidden');
       onlineState = 'ready';
       setTimeout(initApp, 100);
+      addMockButton(_origDB);
+    }
+
+    // Dev mode only: swaps in the made-up data of js/mock-data.js until the page is reloaded
+    function addMockButton(origDB) {
+      const script = document.createElement('script');
+      script.src = 'js/mock-data.js?v=2';
+      script.onload = () => {
+        const button = document.createElement('button');
+        button.id = 'mock-data-button';
+        button.textContent = 'Mock data';
+        button.className = 'fixed bottom-4 left-4 z-[90] px-4 py-2 rounded-full bg-amber-500 text-white text-sm font-bold shadow-lg';
+        button.onclick = async () => {
+          const SQL = await getSqlJs();
+          const db = MockData.build(SQL, FbBackup);
+          const readOnly = async () => ({ data: null, error: { message: 'ข้อมูล mock ดูและคลิกได้อย่างเดียว' } });
+          Object.assign(DB, origDB, {
+            getBills: async () => ({ rows: MockData.bills(), error: null }),
+            _rpc: readOnly, _rpcSync: readOnly, saveBill: readOnly, addBills: readOnly, deleteBill: readOnly
+          });
+          // nothing from online may be merged into, or cached from, the mock database
+          FbSync.sync = async () => 0;
+          FbSync.applyChanges = async () => {};
+          window.sqliteDB = db;
+          window.sqliteTemplateBytes = db.export();
+          window.sqlDbFileName = 'MOCK DATA';
+          TransactionsPage.categories = [];
+          TransactionsPage.accounts = [];
+          TransactionsPage.cards = [];
+          button.textContent = 'M';
+          button.title = 'MOCK DATA (โหลดหน้าใหม่เพื่อออก)';
+          button.onclick = null;
+          button.className = 'fixed bottom-1 left-1 z-[90] w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold leading-5 opacity-80';
+          await navigate(window.location.hash.substring(1) || 'overview', false);
+        };
+        document.body.appendChild(button);
+      };
+      document.body.appendChild(script);
     }
 
     Auth.onChange(session => {
