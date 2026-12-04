@@ -237,6 +237,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   }, [label]);
 
   const handleResetFilters = () => {
+    setPicked(null);
     setDrillDown({ category: null, account: null, date: null, type: null });
     setShowAllTransactions(false);
     setShowTransfers(false);
@@ -322,16 +323,17 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   }, [globalFilteredData, drillDown.date, drillDown.type, viewMode, dateRange]);
 
   const allocationData = useMemo(() => {
+    const { type, group, slices } = window.OverviewCfg.cfg('alloc');
+    const typeFilter = type !== 'follow' ? type : currentMetric === 'Net' ? 'expense' : currentMetric.toLowerCase();
     const map = {};
-    const typeFilter = currentMetric === 'Net' ? 'expense' : currentMetric.toLowerCase();
     dateFilteredData.filter(t => t.type === typeFilter).forEach(t => {
-      const cat = (t.categories && t.categories.name) ? t.categories.name : 'อื่นๆ';
+      const parent = group === 'parent' && allCategories?.find(c => c.id === t.categories?.parent_id);
+      const cat = (parent || t.categories)?.name || 'อื่นๆ';
       map[cat] = (map[cat] || 0) + Math.abs(parseFloat(t.amount));
     });
     const sortedNames = Object.keys(map).sort((a, b) => map[b] - map[a]);
-    const top = sortedNames.slice(0, 11).map(name => ({ name, value: map[name] }));
-    const others = sortedNames.slice(11).reduce((s, name) => s + map[name], 0);
-    const result = top;
+    const result = sortedNames.slice(0, slices).map(name => ({ name, value: map[name] }));
+    const others = sortedNames.slice(slices).reduce((s, name) => s + map[name], 0);
     if (others > 0) result.push({ name: 'Others', value: others });
     return result;
   }, [dateFilteredData, currentMetric]);
@@ -359,9 +361,17 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     });
   }, [dateFilteredData, drillDown, allocationData]);
 
-  const sortedFilteredData = useMemo(() => {
-    let sortableData = [...filteredData];
-    if (sortConfig.key !== null) {
+  const sortRows = useCallback(rows => {
+    let sortableData = [...rows];
+    if (sortConfig.key === 'signed') {
+      // income first, largest to smallest; then money out by signed value, so the biggest expense leads
+      const signed = t => (t.type === 'income' ? 1 : -1) * Math.abs(parseFloat(t.amount || 0));
+      sortableData.sort((a, b) => {
+        const x = signed(a), y = signed(b);
+        if ((x > 0) !== (y > 0)) return x > 0 ? -1 : 1;
+        return x > 0 ? y - x : x - y;
+      });
+    } else if (sortConfig.key !== null) {
       const sign = sortConfig.direction === 'asc' ? 1 : -1;
       const value = t => {
         if (sortConfig.key === 'category') return (t.categories && t.categories.name) || 'อื่นๆ';
@@ -378,7 +388,23 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       });
     }
     return sortableData;
-  }, [filteredData, sortConfig]);
+  }, [sortConfig]);
+  const sortedFilteredData = useMemo(() => sortRows(filteredData), [filteredData, sortRows]);
+
+  const [picked, setPicked] = useState(null);
+  const tableRef = React.useRef(null);
+  useEffect(() => { setPicked(null); }, [viewMode, selectedDate, showTransfers, currentMetric]);
+  const tableRows = picked ? sortRows(picked.rows) : sortedFilteredData;
+  // A picked chart part lists everything by amount; clearing it goes back to the latest 10
+  useEffect(() => {
+    setShowAllTransactions(!!picked);
+    setSortConfig(picked
+      ? { key: 'signed', direction: picked.rows.every(t => t.type === 'income') ? 'desc' : 'asc' }
+      : { key: 'date', direction: 'desc' });
+  }, [picked]);
+  useEffect(() => {
+    if (window.lucide) lucide.createIcons();
+  }, [picked, sortConfig, showAllTransactions]);
 
   const requestSort = (key) => {
     let direction = ['date', 'amount', 'entry'].includes(key) ? 'desc' : 'asc';
@@ -440,7 +466,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     const sum = (from, to, type) => rows
       .filter(t => t.type === type && String(t.date) >= from && String(t.date) <= to)
       .reduce((total, t) => total + Math.abs(parseFloat(t.amount)), 0);
-    const bar = (label, from, to) => ({ label, from, value: sum(from, to, 'expense'), income: sum(from, to, 'income') });
+    const bar = (label, from, to) => ({ label, from, to, value: sum(from, to, 'expense'), income: sum(from, to, 'income') });
     const [y, m] = anchorStr.split('-').map(Number);
     const pad = n => String(n).padStart(2, '0');
     if (viewMode === 'yearly') {
@@ -457,8 +483,34 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
         return bar(`${a}-${b}`, `${y}-${pad(m)}-${pad(a)}`, `${y}-${pad(m)}-${pad(b)}`);
       });
     }
-    return recentSummary.days.map(day => ({ ...day, from: day.key }));
+    return recentSummary.days.map(day => ({ ...day, from: day.key, to: day.key }));
   }, [recentRows, showTransfers, anchorStr, viewMode, recentSummary]);
+
+  const effCfg = window.OverviewCfg.cfg('effvol');
+  const trendCfg = window.OverviewCfg.cfg('trend');
+  const allocCfg = window.OverviewCfg.cfg('alloc');
+  const rankCfg = window.OverviewCfg.cfg('catrank');
+  const weightCfg = window.OverviewCfg.cfg('accweight');
+
+  const typeOf = cfg => cfg.type !== 'follow' ? cfg.type : currentMetric === 'Net' ? 'expense' : currentMetric.toLowerCase();
+  const typeName = cfg => cfg.type === 'follow' ? currentMetric : cfg.type === 'income' ? 'Income' : 'Expense';
+  const categoryOf = (t, group) => {
+    const parent = group === 'parent' && allCategories?.find(c => c.id === t.categories?.parent_id);
+    return parent || t.categories;
+  };
+  const categoryName = (t, group) => categoryOf(t, group)?.name || 'อื่นๆ';
+  const accountName = t => t.accounts?.name || 'อื่นๆ';
+  const cardNames = new Set(DB._query('SELECT name FROM credit_cards').map(r => r.name));
+  const matchesCards = t => weightCfg.cards === 'all' || cardNames.has(t.accounts?.name) === (weightCfg.cards === 'only');
+  const sumBy = (rows, keyOf) => {
+    const map = {};
+    rows.forEach(t => { map[keyOf(t)] = (map[keyOf(t)] || 0) + Math.abs(parseFloat(t.amount)); });
+    return Object.keys(map).sort((a, b) => map[b] - map[a]).map(name => ({ name, value: map[name] }));
+  };
+  const rankingOf = (rows, keyOf, top) => {
+    const all = sumBy(rows, keyOf);
+    return { rows: all.slice(0, top), total: all.reduce((s, d) => s + d.value, 0) };
+  };
 
   // Efficiency & Volume Data
   const efficiencyData = useMemo(() => {
@@ -533,6 +585,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       let weekIdx = 0;
       let cumulativeExp = 0;
       let prevCumulativeExp = 0;
+      const perWeek = trendCfg.mode === 'weekly';
       const totalWeeks = Math.ceil((dateRange.end - dateRange.start) / (1000 * 60 * 60 * 24 * 7));
       
       const pmStart = new Date(dateRange.start);
@@ -559,9 +612,10 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
         data.push({ 
           name: `W${weekIdx + 1}`, 
-          CumulativeExpense: cumulativeExp,
-          PrevMonthCumulative: prevCumulativeExp,
-          BudgetPace: (monthlyBudget / totalWeeks) * (weekIdx + 1)
+          dateKey: weekIdx,
+          CumulativeExpense: perWeek ? exp : cumulativeExp,
+          PrevMonthCumulative: perWeek ? pExp : prevCumulativeExp,
+          BudgetPace: (monthlyBudget / totalWeeks) * (perWeek ? 1 : weekIdx + 1)
         });
         current.setDate(current.getDate() + 7);
         weekIdx++;
@@ -581,34 +635,16 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
         monthlyTotals.push({ name: monthNames[m], Expense: exp, PrevYearExpense: prevExp, dateKey: m });
       }
       const sorted = [...monthlyTotals].sort((a,b) => b.Expense - a.Expense);
-      const top3 = sorted.slice(0, 3).map(m => m.name);
-      monthlyTotals.forEach(m => m.isTopMonth = top3.includes(m.name));
+      const topMonths = sorted.slice(0, trendCfg.top).map(m => m.name);
+      monthlyTotals.forEach(m => m.isTopMonth = topMonths.includes(m.name));
       data.push(...monthlyTotals);
     }
     return data;
-  }, [globalFilteredData, dateRange, viewMode, monthlyBudget, prevYearFilteredData, prevMonthFilteredData]);
+  }, [globalFilteredData, dateRange, viewMode, monthlyBudget, prevYearFilteredData, prevMonthFilteredData, trendCfg.mode, trendCfg.top]);
 
   // Chart Rankings
-  const categoryRanking = useMemo(() => {
-    const map = {};
-    const typeFilter = currentMetric === 'Net' ? 'expense' : currentMetric.toLowerCase();
-    dateFilteredData.filter(t => t.type === typeFilter).forEach(t => {
-      const cat = (t.categories && t.categories.name) ? t.categories.name : 'อื่นๆ';
-      map[cat] = (map[cat] || 0) + Math.abs(parseFloat(t.amount));
-    });
-    return Object.keys(map).sort((a, b) => map[b] - map[a]).slice(0, 10).map(name => ({ name, value: map[name] }));
-  }, [dateFilteredData, currentMetric]);
-
-  const accountWeight = useMemo(() => {
-    const map = {};
-    const typeFilter = currentMetric === 'Net' ? 'expense' : currentMetric.toLowerCase();
-    dateFilteredData.filter(t => t.type === typeFilter).forEach(t => {
-      const acc = (t.accounts && t.accounts.name) ? t.accounts.name : 'อื่นๆ';
-      map[acc] = (map[acc] || 0) + Math.abs(parseFloat(t.amount));
-    });
-    return Object.keys(map).sort((a, b) => map[b] - map[a]).slice(0, 10).map(name => ({ name, value: map[name] }));
-  }, [dateFilteredData, currentMetric]);
-
+  const categoryRanking = rankingOf(dateFilteredData.filter(t => t.type === typeOf(rankCfg)), t => categoryName(t, rankCfg.group), rankCfg.top);
+  const accountWeight = rankingOf(dateFilteredData.filter(t => t.type === typeOf(weightCfg) && matchesCards(t)), accountName, weightCfg.top);
 
 
   // On phones the outside labels of the donut were cut off at the card edge, so shrink it and shorten the names
@@ -631,10 +667,12 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     );
   };
 
-  const renderRankingLabel = (props) => {
+  const renderRankingLabel = (mode, total) => (props) => {
     const { x, y, width, height, value, index } = props;
     if (index >= 5) return null;
-    const formatted = value >= 1000 ? (value / 1000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 'k' : Math.round(value).toLocaleString();
+    const amount = value >= 1000 ? (value / 1000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 'k' : Math.round(value).toLocaleString();
+    const percent = Math.round((value / total) * 100) + '%';
+    const formatted = mode === 'percent' ? percent : mode === 'both' ? `${amount} (${percent})` : amount;
     return (
       <text
         x={x + width + 5}
@@ -651,27 +689,13 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
   const formatMoney = (val) => '฿' + Number(Math.round(Math.abs(val))).toLocaleString();
 
-  const handleEditTransaction = (txId) => {
-    console.log('Editing transaction:', txId);
+  const handleEditTransaction = async (txId) => {
     if (window.TransactionsPage) {
-      // ตรวจสอบและเติมข้อมูลที่จำเป็นให้ TransactionsPage
-      if (!window.TransactionsPage.accounts || window.TransactionsPage.accounts.length === 0) {
-        window.TransactionsPage.accounts = allAccounts;
-      }
-      if (!window.TransactionsPage.categories || window.TransactionsPage.categories.length === 0) {
-        window.TransactionsPage.categories = allCategories || [];
-      }
-      // ใช้ state 'transactions' ที่มีข้อมูลของช่วงเวลาปัจจุบัน
-      window.TransactionsPage.transactions = transactions;
-
-      // ค้นหา transaction จาก state ปัจจุบัน
-      const tx = transactions.find(t => t.id === txId);
+      // fresh lookups so credit card names are in the account list
+      await window.TransactionsPage._ensureLookups(true);
+      const tx = tableRows.find(t => t.id === txId);
       if (tx) {
-        // อัปเดตข้อมูลใน TransactionsPage เผื่อมีการแก้ไข
-        const idx = window.TransactionsPage.transactions.findIndex(t => t.id === txId);
-        if (idx !== -1) window.TransactionsPage.transactions[idx] = tx;
-        else window.TransactionsPage.transactions.push(tx);
-
+        window.TransactionsPage.transactions = [...transactions.filter(t => t.id !== txId), tx];
         window.TransactionsPage.openModal(txId);
       }
     } else {
@@ -713,19 +737,21 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     navigate('transactions');
   };
 
-  const openRange = (slot, type, event) => openFiltered({
-    dateFrom: slot.from || '1900-01-01', dateTo: slot.to || '2999-12-31',
-    types: { income: type !== 'expense', expense: type !== 'income', transfer: false }
-  }, event);
+  const pickPeriod = async (from, to, keep, label) => {
+    const { data } = await DB.getTransactions(userId, { dateFrom: from || '1900-01-01', dateTo: to || '2999-12-31', sortBy: 'date', limit: 50000 });
+    pickRows((data || []).filter(t => t.used !== 0 && keep(t)), label);
+  };
+
+  const openRange = (slot, type, event) => {
+    event.stopPropagation();
+    pickPeriod(slot.from, slot.to, t => !DB.TRANSFER_CATEGORIES.includes(t.categories?.name)
+      && (type ? t.type === type : t.type !== 'transfer'), `${slot.title}${type ? ` ${type}` : ''}`);
+  };
 
   const openAccount = (name, event) => {
-    const account = DB._query('SELECT _id AS id FROM account WHERE name = ?', [name])[0];
-    if (!account) return;
-    const [y, m, d] = anchorStr.split('-').map(Number);
-    openFiltered({
-      accountId: account.id, contextLabel: name, period: 'years', selectedYear: y, selectedMonth: m - 1, selectedDay: d,
-      types: { income: true, expense: true, transfer: true }, tempTypes: true
-    }, event);
+    event.stopPropagation();
+    const year = anchorStr.slice(0, 4);
+    pickPeriod(`${year}-01-01`, `${year}-12-31`, t => t.accounts?.name === name, `${name} ${year}`);
   };
 
   const openCardBill = (row, event) => {
@@ -733,9 +759,8 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     DB.getCreditCards(userId).then(cards => {
       const card = cards.find(c => c.id === row.id);
       if (!card) return;
-      const period = BillRules.statementForDue(card.statement_date > 0 ? card.statement_date : 1, row.date);
-      rememberScroll();
-      TransactionsPage.openCardView(card, period.end);
+      const { start, end } = BillRules.statementForDue(card.statement_date > 0 ? card.statement_date : 1, row.date);
+      pickPeriod(start, end, t => t.accounts?.name === card.bank_name, `${card.bank_name} ${start} - ${end}`);
     });
   };
 
@@ -744,17 +769,16 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     const [y, m] = anchorStr.split('-').map(Number);
     const budget = BudgetsPage._budgetRows([y, m - 1]).find(b => String(b.id) === String(id));
     if (!budget) return;
-    rememberScroll();
-    navigate('summary').then(() => SummaryPage.open({
-      kind: 'cat-tx', title: budget.title, names: budget.cats, ei: 0,
-      from: toLocalDateStr(budget.start), to: toLocalDateStr(budget.end), account: budget.account || '', returnTo: 'overview'
-    }));
+    pickPeriod(toLocalDateStr(budget.start), toLocalDateStr(budget.end), t => t.type === 'expense'
+      && (budget.cats ? budget.cats.includes(t.categories?.name) : !DB.TRANSFER_CATEGORIES.includes(t.categories?.name))
+      && (!budget.account || t.accounts?.name === budget.account), `Budget ${budget.title}`);
   };
 
   const openRows = (rows, label) => {
     if (!rows.length) return;
+    const dates = rows.map(t => String(t.date).slice(0, 10)).sort();
     openFiltered({
-      dateFrom: toLocalDateStr(dateRange.start), dateTo: toLocalDateStr(dateRange.end),
+      dateFrom: dates[0], dateTo: dates[dates.length - 1],
       onlyIds: rows.map(t => String(t.id)), contextLabel: label
     });
   };
@@ -766,14 +790,21 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     if (viewMode === 'yearly') return d.getMonth() === key;
     return Math.floor(Math.abs(d - dateRange.start) / 86400000 / 7) === key;
   };
-  const openDateBar = (bar, type) => openRows(globalFilteredData.filter(t => t.type === type && inBar(t, bar.dateKey)), `${bar.name} ${type}`);
+  // A clicked chart or card part shows its rows in Related Transactions; clicking it again shows everything
+  const pickRows = (rows, label) => {
+    if (hideSection('table')) return openRows(rows, label);
+    setPicked(picked?.label === label ? null : { label, rows });
+    if (picked?.label !== label) tableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const openDateBar = (bar, type) => pickRows(globalFilteredData.filter(t => t.type === type && inBar(t, bar.dateKey)), `${bar.name} ${type}`);
 
-  const openGroupBar = (field, name) => {
-    const type = currentMetric === 'Net' ? 'expense' : currentMetric.toLowerCase();
+  const openGroupBar = (cfg, keyOf, name) =>
+    pickRows(dateFilteredData.filter(t => t.type === typeOf(cfg) && keyOf(t) === name), name);
+  const openSlice = name => {
     const top = allocationData.map(d => d.name);
-    const key = t => (field === 'category' ? t.categories?.name : t.accounts?.name) || 'อื่นๆ';
-    openRows(dateFilteredData.filter(t => t.type === type
-      && (field === 'category' && name === 'Others' ? !top.includes(key(t)) : key(t) === name)), name);
+    const keyOf = t => categoryName(t, allocCfg.group);
+    pickRows(dateFilteredData.filter(t => t.type === typeOf(allocCfg)
+      && (name === 'Others' ? !top.includes(keyOf(t)) : keyOf(t) === name)), name);
   };
 
   const handleQuickAdd = useCallback(async (type) => {
@@ -786,17 +817,19 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   const catIcon = t => window.TransactionsPage ? TransactionsPage._safeIcon((t.categories && t.categories.icon) || 'tag') : 'tag';
   const catColor = t => (t.categories && t.categories.color) || (window.TransactionsPage ? TransactionsPage._categoryColor(t.categories && t.categories.icon) : '#94a3b8');
 
+  // Signed sum of every row of the table, not only the ones shown
+  const tableTotal = tableRows.reduce((sum, t) => sum + (t.type === 'income' ? 1 : -1) * Math.abs(parseFloat(t.amount || 0)), 0);
   const ringTotal = allocationData.reduce((s, d) => s + d.value, 0);
   const ringLength = 2 * Math.PI * 40;
   let ringStart = 0;
   const ringItems = allocationData.map((d, i) => {
     const others = d.name === 'Others';
-    const row = !others && dateFilteredData.find(t => (t.categories?.name || 'อื่นๆ') === d.name);
+    const category = !others && categoryOf(dateFilteredData.find(t => categoryName(t, allocCfg.group) === d.name), allocCfg.group);
     const length = (d.value / ringTotal) * ringLength;
     const item = {
       ...d, length, start: ringStart,
-      label: others ? 'อื่นๆ' : row.categories?.name || 'ไม่มีหมวด',
-      icon: others ? 'more-horizontal' : catIcon(row),
+      label: others ? 'อื่นๆ' : category?.name || 'ไม่มีหมวด',
+      icon: others ? 'more-horizontal' : catIcon({ categories: category }),
       color: others ? '#94a3b8' : RING_COLORS[i],
       opacity: !drillDown.category || drillDown.category === d.name ? 1 : 0.3
     };
@@ -899,28 +932,26 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
   window.OverviewPage.openBudget = openBudget;
 
+  const menuButton = (cardKey, className) => (
+    <button type="button" aria-label="Options" onClick={e => { e.stopPropagation(); window.OverviewCfg.openMenu(e.currentTarget, cardKey); }}
+            className={`${className} p-1.5 rounded-full text-slate-700 hover:bg-slate-100`}>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
+    </button>
+  );
+
   const CardHeader = ({ title, cardKey }) => (
     <div className="relative flex items-center justify-center mb-3">
       <h4 className="text-center text-lg font-bold text-slate-800">{title}</h4>
-      <button aria-label="Options" onClick={e => { e.stopPropagation(); window.OverviewCfg.openMenu(e.currentTarget, cardKey); }}
-              className="absolute right-0 p-1.5 rounded-full text-slate-700 hover:bg-slate-100">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
-      </button>
+      {menuButton(cardKey, 'absolute right-0')}
     </div>
   );
 
-  // Clicking a bar opens Transactions for that day / week of the month / month; Prev and Next there move to the next group
   const openBarTransactions = (bar, index, event) => {
     event?.stopPropagation?.();
-    if (!bar?.from || !window.TransactionsPage) return;
-    rememberScroll();
-    const [y, m, d] = bar.from.split('-').map(Number);
-    const period = viewMode === 'yearly' ? 'months' : viewMode === 'monthly' ? 'weeks' : 'days';
-    window.TransactionsPage.resetContextFilters({
-      period, selectedYear: y, selectedMonth: m - 1, selectedDay: d,
-      types: { income: chartMode !== 'expense', expense: chartMode !== 'income', transfer: false }
-    });
-    navigate('transactions');
+    if (!bar?.from) return;
+    const rows = OVERVIEW_TX_RULES.filterVisible(recentRows, showTransfers).filter(t => String(t.date) >= bar.from && String(t.date) <= bar.to
+      && (chartMode === 'both' ? t.type !== 'transfer' : t.type === chartMode));
+    pickRows(rows, `${chartMode === 'both' ? 'Income and expenses' : chartMode} ${bar.from} - ${bar.to}`);
   };
 
   const chartSpan = viewMode === 'yearly' ? 'Last 6 Months' : viewMode === 'monthly' ? `Last ${chartBars.length} Weeks` : 'Last 7 days';
@@ -1103,6 +1134,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
               <h4 className="text-[#4A148C] font-black text-sm uppercase tracking-wide">Efficiency & Volume</h4>
               <p className="text-[10px] text-slate-400 font-bold">{currentMetric} timeline</p>
             </div>
+            {menuButton('effvol', 'ml-auto')}
           </div>
           <div className="flex-1 w-full h-full min-h-[280px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -1110,7 +1142,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis dataKey="name" fontSize={10} axisLine={false} tickLine={false} />
                 <YAxis yAxisId="money" fontSize={10} axisLine={false} tickLine={false} tickFormatter={(v) => v.toLocaleString(undefined, { notation: 'compact' })} />
-                <YAxis yAxisId="percent" orientation="right" fontSize={10} axisLine={false} tickLine={false} tickFormatter={(v) => `${v}%`} />
+                <YAxis yAxisId="percent" hide={effCfg.savings === 'hide'} orientation="right" fontSize={10} axisLine={false} tickLine={false} tickFormatter={(v) => `${v}%`} />
                 <Tooltip cursor={{ fill: '#f1f5f9' }} formatter={(val, name) => name === "SavingsRate" ? [`${Number(val).toFixed(1)}%`, "Savings Rate"] : [Number(val).toLocaleString(), name]} contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)', padding: '12px' }} />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: '10px', paddingTop: '15px' }} />
                 {currentMetric === 'Income' || currentMetric === 'Net' ? (
@@ -1132,7 +1164,8 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                     })}
                   </Bar>
                 ) : null}
-                <Line yAxisId="percent" type="monotone" dataKey="SavingsRate" name="SavingsRate" stroke="#2196F3" strokeWidth={2} strokeDasharray="5 5" dot={{ r: 3, fill: '#2196F3' }} label={renderSavingsLabel} />
+                {effCfg.savings === 'show' && <Line yAxisId="percent" type="monotone" dataKey="SavingsRate" name="SavingsRate" stroke="#2196F3" strokeWidth={2} strokeDasharray="5 5" dot={{ r: 3, fill: '#2196F3' }} label={renderSavingsLabel} />}
+                {effCfg.net === 'show' && <Line yAxisId="money" type="monotone" dataKey="Net" stroke="#4A148C" strokeWidth={2} dot={{ r: 3, fill: '#4A148C' }} />}
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -1145,6 +1178,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
               <h4 className="text-[#4A148C] font-black text-sm uppercase tracking-wide">Trend Analysis</h4>
               <p className="text-[10px] text-slate-400 font-bold">Spending pattern across period</p>
             </div>
+            {menuButton('trend', 'ml-auto')}
           </div>
           <div className="flex-1 w-full h-full min-h-[280px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -1162,7 +1196,12 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                   </Bar>
                 </BarChart>
               ) : viewMode === 'monthly' ? (
-                <ComposedChart data={trendData} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>
+                <ComposedChart data={trendData} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}
+                  style={{ cursor: 'pointer' }}
+                  onClick={trendCfg.mode === 'weekly' ? undefined : e => {
+                    const week = trendData[e?.activeTooltipIndex];
+                    if (week) openDateBar(week, 'expense');
+                  }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                   <XAxis dataKey="name" fontSize={10} axisLine={false} tickLine={false} />
                   <YAxis fontSize={10} axisLine={false} tickLine={false} tickFormatter={(v) => v >= 1000 ? (v / 1000) + 'k' : v} />
@@ -1174,9 +1213,11 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                       <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0}/>
                     </linearGradient>
                   </defs>
-                  <Area type="monotone" dataKey="CumulativeExpense" stroke="#8b5cf6" strokeWidth={3} fillOpacity={1} fill="url(#colorCumulative)" name="Current Month" />
-                  <Line type="monotone" dataKey="PrevMonthCumulative" stroke="#94a3b8" strokeDasharray="5 5" dot={false} strokeWidth={2} name="Prev Month" />
-                  <Line type="monotone" dataKey="BudgetPace" stroke="#3b82f6" strokeDasharray="5 5" dot={false} strokeWidth={2} name="Budget Pace" />
+                  {trendCfg.mode === 'weekly'
+                    ? <Bar dataKey="CumulativeExpense" fill="#8b5cf6" radius={[4, 4, 0, 0]} barSize={30} onClick={(d) => openDateBar(d, 'expense')} cursor="pointer" name="Current Month" />
+                    : <Area type="monotone" dataKey="CumulativeExpense" stroke="#8b5cf6" strokeWidth={3} fillOpacity={1} fill="url(#colorCumulative)" name="Current Month" />}
+                  {trendCfg.prev === 'show' && <Line type="monotone" dataKey="PrevMonthCumulative" stroke="#94a3b8" strokeDasharray="5 5" dot={false} strokeWidth={2} name="Prev Month" />}
+                  {trendCfg.budget === 'show' && <Line type="monotone" dataKey="BudgetPace" stroke="#3b82f6" strokeDasharray="5 5" dot={false} strokeWidth={2} name="Budget Pace" />}
                 </ComposedChart>
               ) : (
                 <ComposedChart data={trendData} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>
@@ -1190,7 +1231,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                       <Cell key={`cell-yearly-${index}`} fill={entry.isTopMonth ? '#f59e0b' : '#c4b5fd'} />
                     ))}
                   </Bar>
-                  <Line type="monotone" dataKey="PrevYearExpense" stroke="#94a3b8" strokeDasharray="5 5" dot={{ r: 2 }} strokeWidth={2} name="Prev Year" />
+                  {trendCfg.prev === 'show' && <Line type="monotone" dataKey="PrevYearExpense" stroke="#94a3b8" strokeDasharray="5 5" dot={{ r: 2 }} strokeWidth={2} name="Prev Year" />}
                 </ComposedChart>
               )}
             </ResponsiveContainer>
@@ -1201,7 +1242,10 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       {/* CHARTS ROW 2: Allocation, Rankings, Weights */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:col-span-2" style={sectionStyle('charts2')}>
         <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-purple-50 flex flex-col lg:h-[420px]">
-          <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest mb-3 opacity-80">{currentMetric} Allocation</h4>
+          <div className="flex items-center justify-between mb-2">
+            <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest opacity-80">{typeName(allocCfg)} Allocation</h4>
+            {menuButton('alloc', '')}
+          </div>
           <div className="flex-1 grid grid-cols-4 gap-1" style={{ gridTemplateRows: `repeat(${ringItems.length > 8 ? 4 : 3}, minmax(78px, 1fr))` }}>
             <div className="relative flex items-center justify-center min-w-0 min-h-0" style={{ gridColumn: '2 / 4', gridRow: '2 / 4' }}>
               <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full -rotate-90">
@@ -1209,7 +1253,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                 {ringItems.map(d => (
                   <circle key={d.name} cx="50" cy="50" r="40" fill="none" stroke={d.color} strokeWidth="14" opacity={d.opacity} className="cursor-pointer"
                     strokeDasharray={`${Math.max(d.length - (ringItems.length > 1 ? 1 : 0), 0.5)} ${ringLength}`} strokeDashoffset={-d.start}
-                    onClick={() => openGroupBar('category', d.name)}>
+                    onClick={() => openSlice(d.name)}>
                     <title>{`${d.label} ${money2(d.value)} (${Math.round((d.value / ringTotal) * 100)}%)`}</title>
                   </circle>
                 ))}
@@ -1220,7 +1264,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
               </div>
             </div>
             {ringItems.map((d, i) => (
-              <button key={d.name} type="button" onClick={() => openGroupBar('category', d.name)} title={d.label}
+              <button key={d.name} type="button" onClick={() => openSlice(d.name)} title={d.label}
                 className="flex flex-col items-center justify-center min-w-0 rounded-xl hover:bg-slate-50"
                 style={{ gridColumn: RING_SLOTS[i][0], gridRow: RING_SLOTS[i][1], opacity: d.opacity }}>
                 <span className="w-full truncate text-[11px] text-slate-600">{d.label}</span>
@@ -1234,16 +1278,20 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
         </div>
 
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-purple-50 flex flex-col h-[420px]">
-          <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest mb-6 opacity-80">Category Rankings</h4>
+          <div className="flex items-center justify-between mb-4">
+            <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest opacity-80">Category Rankings</h4>
+            {menuButton('catrank', '')}
+          </div>
           <div className="flex-1 w-full h-full min-h-[320px]">
+            {categoryRanking.rows.length === 0 ? <p className="text-center text-slate-400 py-6">ไม่มีข้อมูล</p> : (
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={categoryRanking} layout="vertical" margin={{ right: 30, left: 0 }}>
+              <BarChart data={categoryRanking.rows} layout="vertical" margin={{ right: rankCfg.label === 'both' ? 60 : 30, left: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f8fafc" />
                 <XAxis type="number" fontSize={10} axisLine={false} tickLine={false} />
                 <YAxis dataKey="name" type="category" width={100} fontSize={10} axisLine={false} tickLine={false} interval={0} tick={{ fill: '#64748b' }} />
                 <Tooltip cursor={{ fill: '#f8fafc' }} formatter={(val) => Number(val).toLocaleString()} />
-                <Bar dataKey="value" radius={[0, 6, 6, 0]} onClick={(d) => openGroupBar('category', d.name)} cursor="pointer" barSize={22} label={renderRankingLabel}>
-                  {categoryRanking.map((entry, index) => {
+                <Bar dataKey="value" radius={[0, 6, 6, 0]} onClick={(d) => openGroupBar(rankCfg, t => categoryName(t, rankCfg.group), d.name)} cursor="pointer" barSize={rankCfg.top > 10 ? 14 : 22} isAnimationActive={false} label={renderRankingLabel(rankCfg.label, categoryRanking.total)}>
+                  {categoryRanking.rows.map((entry, index) => {
                     const isSelected = drillDown.category === entry.name;
                     const hasSelection = drillDown.category !== null;
                     return <Cell key={`cell-${index}`} fill={BLUE_PALETTE[index % BLUE_PALETTE.length]} fillOpacity={isSelected ? 1 : (hasSelection ? 0.3 : 1)} />;
@@ -1251,20 +1299,25 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
+            )}
           </div>
         </div>
 
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-purple-50 flex flex-col h-[420px]">
-          <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest mb-6 opacity-80">Account Weights</h4>
+          <div className="flex items-center justify-between mb-4">
+            <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest opacity-80">Account Weights</h4>
+            {menuButton('accweight', '')}
+          </div>
           <div className="flex-1 w-full h-full min-h-[320px]">
+            {accountWeight.rows.length === 0 ? <p className="text-center text-slate-400 py-6">ไม่มีข้อมูล</p> : (
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={accountWeight} layout="vertical" margin={{ right: 30, left: 0 }}>
+              <BarChart data={accountWeight.rows} layout="vertical" margin={{ right: weightCfg.label === 'both' ? 60 : 30, left: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f8fafc" />
                 <XAxis type="number" fontSize={10} axisLine={false} tickLine={false} />
                 <YAxis dataKey="name" type="category" width={100} fontSize={10} axisLine={false} tickLine={false} interval={0} tick={{ fill: '#64748b' }} />
                 <Tooltip cursor={{ fill: '#f8fafc' }} formatter={(val) => Number(val).toLocaleString()} />
-                <Bar dataKey="value" radius={[0, 6, 6, 0]} onClick={(d) => openGroupBar('account', d.name)} cursor="pointer" barSize={22} label={renderRankingLabel}>
-                  {accountWeight.map((entry, index) => {
+                <Bar dataKey="value" radius={[0, 6, 6, 0]} onClick={(d) => openGroupBar(weightCfg, accountName, d.name)} cursor="pointer" barSize={weightCfg.top > 10 ? 14 : 22} isAnimationActive={false} label={renderRankingLabel(weightCfg.label, accountWeight.total)}>
+                  {accountWeight.rows.map((entry, index) => {
                     const isSelected = drillDown.account === entry.name;
                     const hasSelection = drillDown.account !== null;
                     return <Cell key={`cell-${index}`} fill={ORANGE_PALETTE[index % ORANGE_PALETTE.length]} fillOpacity={isSelected ? 1 : (hasSelection ? 0.3 : 1)} />;
@@ -1272,14 +1325,15 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
+            )}
           </div>
         </div>
       </div>
 
       {/* RELATED TRANSACTIONS TABLE */}
-      <div className="bg-white p-6 rounded-3xl shadow-sm border border-purple-100 animate-fade-in lg:col-span-2" style={sectionStyle('table')}>
+      <div ref={tableRef} className="scroll-mt-20 bg-white p-6 rounded-3xl shadow-sm border border-purple-100 animate-fade-in lg:col-span-2" style={sectionStyle('table')}>
         <div className="flex items-center justify-between mb-6">
-          <button type="button" onClick={() => openRows(filteredData, 'Related transactions')}
+          <button type="button" onClick={() => openRows(tableRows, picked?.label || 'Related transactions')}
             className="flex items-center gap-3 text-left min-w-0" title="ดูทั้งหมดในหน้า Transactions">
             <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl">
               <i data-lucide="list" className="w-5 h-5"></i>
@@ -1287,14 +1341,14 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
             <div>
               <h4 className="text-[#4A148C] font-black text-sm uppercase tracking-wide">Related Transactions ›</h4>
               <p className="text-[10px] text-slate-400 font-bold">
-                {showAllTransactions ? `Showing all ${sortedFilteredData.length} entries` : `Showing top ${Math.min(10, sortedFilteredData.length)} of ${sortedFilteredData.length} entries`}
+                {showAllTransactions ? `Showing all ${tableRows.length} entries` : `Showing top ${Math.min(10, tableRows.length)} of ${tableRows.length} entries`}
               </p>
             </div>
           </button>
 
           <div className="flex items-center gap-2 flex-wrap justify-end">
             {[['date', 'calendar', 'เรียงตามวันที่'], ['amount', 'banknote', 'เรียงตามจำนวนเงิน'], ['entry', 'history', 'เรียงตามที่ใส่ล่าสุด']].map(([key, icon, label]) => {
-              const active = sortConfig.key === key;
+              const active = sortConfig.key === key || (key === 'amount' && sortConfig.key === 'signed');
               return (
                 <button key={key} type="button" onClick={() => requestSort(key)} title={label} aria-label={label}
                   className={`h-9 px-2 rounded-xl flex items-center gap-0.5 border transition-colors ${active ? 'bg-purple-600 text-white border-purple-600' : 'bg-purple-50 text-purple-600 border-purple-100'}`}>
@@ -1304,15 +1358,27 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
               );
             })}
 
-          {sortedFilteredData.length > 10 && (
+          {tableRows.length > 10 && (
             <button
               onClick={() => setShowAllTransactions(!showAllTransactions)}
               className="px-4 py-2 bg-purple-50 text-purple-600 rounded-xl text-xs font-bold hover:bg-purple-100 transition-colors border border-purple-100"
             >
-              {showAllTransactions ? 'Show Top 10 Only' : `Show All (${sortedFilteredData.length})`}
+              {showAllTransactions ? 'Show Top 10 Only' : `Show All (${tableRows.length})`}
             </button>
           )}
           </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 mb-3">
+          {picked ? (
+            <button type="button" onClick={() => setPicked(null)} title="แสดงทั้งหมด"
+              className="px-3 py-1.5 rounded-full bg-purple-600 text-white text-xs font-bold min-w-0">
+              {picked.label} ✕
+            </button>
+          ) : <span></span>}
+          <p className="text-xs font-bold text-slate-500 whitespace-nowrap">
+            Total: <span className={tableTotal < 0 ? 'text-rose-600' : 'text-emerald-600'}>{tableTotal < 0 ? '-' : ''}฿{money2(Math.abs(tableTotal))}</span>
+          </p>
         </div>
 
         <div className="overflow-x-auto hidden md:block">
@@ -1338,12 +1404,12 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                   Note {sortConfig.key === 'note' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                 </th>
                 <th className="px-4 py-2 text-right cursor-pointer hover:text-purple-600 transition-colors" onClick={() => requestSort('amount')}>
-                  Amount {sortConfig.key === 'amount' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
+                  Amount {['amount', 'signed'].includes(sortConfig.key) && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                 </th>
               </tr>
             </thead>
             <tbody>
-              {sortedFilteredData.slice(0, showAllTransactions ? sortedFilteredData.length : 10).map((t, idx) => (
+              {tableRows.slice(0, showAllTransactions ? tableRows.length : 10).map((t, idx) => (
                 <tr
                   key={t.id || idx}
                   onClick={() => handleEditTransaction(t.id)}
@@ -1387,7 +1453,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
         {/* MOBILE LIST VIEW */}
         <div className="md:hidden space-y-3">
-          {sortedFilteredData.slice(0, showAllTransactions ? sortedFilteredData.length : 10).map((t, idx) => (
+          {tableRows.slice(0, showAllTransactions ? tableRows.length : 10).map((t, idx) => (
             <div
               key={t.id || idx}
               onClick={() => handleEditTransaction(t.id)}
@@ -1425,7 +1491,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
               </div>
             </div>
           ))}
-          {sortedFilteredData.length === 0 && (
+          {tableRows.length === 0 && (
             <div className="py-12 text-center text-slate-400 italic text-sm">
               No transactions found
             </div>

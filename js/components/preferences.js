@@ -37,6 +37,37 @@ window.OverviewCfg = {
   ],
   CHART_MODES: [['expense', 'Expenses'], ['income', 'Income'], ['both', 'Both']],
   EDITABLE: ['summary', 'accounts', 'last7', 'budgets', 'bills'],
+  // Settings behind the 3-dot menu of each analysis chart; the first choice of a field is its default
+  CHARTS: (() => {
+    const SHOW = [['show', 'แสดง'], ['hide', 'ซ่อน']];
+    const TYPE = ['type', 'ประเภทรายการ', [['follow', 'ตามปุ่มด้านบน'], ['expense', 'รายจ่าย'], ['income', 'รายรับ']]];
+    const GROUP = ['group', 'จัดกลุ่มตาม', [['sub', 'หมวดย่อย'], ['parent', 'หมวดหลัก']]];
+    const TOP = ['top', 'จำนวนอันดับ', [[10, '10'], [5, '5'], [15, '15']]];
+    const LABEL = ['label', 'ตัวเลขบนแท่ง', [['amount', 'จำนวนเงิน'], ['percent', 'เปอร์เซ็นต์'], ['both', 'ทั้งคู่']]];
+    return {
+      effvol: { title: 'Efficiency & Volume', fields: [
+        ['savings', 'เส้น Savings Rate', SHOW],
+        ['net', 'เส้น Net (รายรับ - รายจ่าย)', [['hide', 'ซ่อน'], ['show', 'แสดง']]]
+      ] },
+      trend: { title: 'Trend Analysis', fields: [
+        ['mode', 'โหมดเดือน', [['cumulative', 'สะสม'], ['weekly', 'แยกรายสัปดาห์']]],
+        ['prev', 'เส้น Prev Month / Prev Year', SHOW],
+        ['budget', 'เส้น Budget Pace (โหมดเดือน)', SHOW],
+        ['top', 'ไฮไลต์เดือนจ่ายสูง (โหมดปี)', [[3, '3'], [5, '5'], [0, 'ไม่ไฮไลต์']]]
+      ] },
+      alloc: { title: 'Allocation', fields: [
+        TYPE,
+        ['slices', 'จำนวนชิ้นก่อนรวมเป็นอื่นๆ', [[11, '11'], [8, '8'], [5, '5']]],
+        GROUP
+      ] },
+      catrank: { title: 'Category Rankings', fields: [TYPE, TOP, GROUP, LABEL] },
+      accweight: { title: 'Account Weights', fields: [
+        TYPE, TOP,
+        ['cards', 'บัตรเครดิต', [['all', 'รวมทั้งหมด'], ['only', 'เฉพาะบัตรเครดิต'], ['exclude', 'ไม่รวมบัตรเครดิต']]],
+        LABEL
+      ] }
+    };
+  })(),
   DEFAULTS: {
     summary: { count: 4, slots: ['yesterday', 'last7', 'thisMonth', 'thisYear', 'today', 'last31'] },
     accounts: { count: 2, names: [] },
@@ -63,7 +94,10 @@ window.OverviewCfg = {
   },
 
   cfg(key) {
-    return { ...this.DEFAULTS[key], ...Prefs.get(`overview.cfg.${key}`, {}) };
+    const defaults = this.CHARTS[key]
+      ? Object.fromEntries(this.CHARTS[key].fields.map(([name, , options]) => [name, options[0][0]]))
+      : this.DEFAULTS[key];
+    return { ...defaults, ...Prefs.get(`overview.cfg.${key}`, {}) };
   },
 
   _esc(s) {
@@ -126,7 +160,11 @@ window.OverviewCfg = {
         <div class="w-28">${this._select(`${prefix}-count`, counts.map(n => [n, n]), count, `OverviewCfg.setCount('${prefix}', ${max}, Number(this.value))`)}</div>
       </div>`;
     let body = '';
-    if (key === 'summary') {
+    if (this.CHARTS[key]) {
+      const c = this.cfg(key);
+      body = this.CHARTS[key].fields.map(([name, label, options]) =>
+        `<p class="text-lg text-slate-800 mt-3 mb-2">${label}</p>${this._select(`ovx-${name}`, options, c[name])}`).join('');
+    } else if (key === 'summary') {
       const c = this.cfg('summary');
       body = countRow('ovs', [1, 2, 4, 6], c.count, 6) +
         `<div class="space-y-3">${this._slotRows('ovs', 6, c.count, () => this.PERIODS, c.slots)}</div>`;
@@ -152,7 +190,7 @@ window.OverviewCfg = {
       <div id="ov-edit" class="fixed inset-0 z-[130] flex items-end sm:items-center justify-center p-4">
         <div class="absolute inset-0 bg-black/40" onclick="OverviewCfg.closeEdit()"></div>
         <div class="relative w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
-          <h3 class="text-center text-2xl font-bold text-slate-800 mb-4">${key === 'last7' ? 'Charts' : this.title(key)}</h3>
+          <h3 class="text-center text-2xl font-bold text-slate-800 mb-4">${key === 'last7' ? 'Charts' : this.CHARTS[key]?.title || this.title(key)}</h3>
           ${body}
           <div class="grid grid-cols-2 gap-4 mt-6">
             <button onclick="OverviewCfg.closeEdit()" class="py-3 border-2 border-slate-400 rounded-full font-bold tracking-widest text-slate-700">CANCEL</button>
@@ -177,7 +215,11 @@ window.OverviewCfg = {
     const val = id => document.getElementById(id).value;
     const list = (prefix, max) => Array.from({ length: max }, (_, i) => val(`${prefix}-${i}`));
     let cfg;
-    if (key === 'summary') cfg = { count: Number(val('ovs-count')), slots: list('ovs', 6) };
+    if (this.CHARTS[key]) {
+      // Select values are strings; keep numeric choices numeric
+      cfg = Object.fromEntries(this.CHARTS[key].fields.map(([name, , options]) =>
+        [name, options.find(([v]) => String(v) === val(`ovx-${name}`))[0]]));
+    } else if (key === 'summary') cfg = { count: Number(val('ovs-count')), slots: list('ovs', 6) };
     else if (key === 'accounts') cfg = { count: Number(val('ova-count')), names: list('ova', 9) };
     else if (key === 'budgets') cfg = { count: Number(val('ovb-count')), ids: list('ovb', 9) };
     else if (key === 'bills') cfg = { count: Number(val('ovbl-count')) };
@@ -185,7 +227,14 @@ window.OverviewCfg = {
     Prefs.set(`overview.cfg.${key}`, cfg);
     this.closeEdit();
     if (window.location.hash.substring(1).split('?')[0] === 'preferences') PreferencesPage.go('overview');
-    else navigate('overview', false);
+    else {
+      // Come back to the same period, view mode and scroll position
+      if (OverviewPage.savedView) {
+        OverviewPage.savedView.scroll = window.scrollY;
+        OverviewPage.restoreView = true;
+      }
+      navigate('overview', false);
+    }
   }
 };
 
