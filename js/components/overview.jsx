@@ -1039,7 +1039,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                   : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
                   } px-2 py-2 sm:px-3 sm:py-1.5`}
               >
-                <i data-lucide={showTransfers ? "eye" : "eye-off"} className="w-4 h-4"></i>
+                <span key={showTransfers ? 'on' : 'off'} className="flex"><i data-lucide={showTransfers ? "eye" : "eye-off"} className="w-4 h-4"></i></span>
                 <span className="hidden sm:inline whitespace-nowrap">{showTransfers ? 'แสดงรายการโอน' : 'ซ่อนรายการโอน'}</span>
               </button>
 
@@ -1062,7 +1062,8 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
            className={`${appCard} cursor-pointer hover:shadow-md transition-shadow`}>
         <CardHeader title="Summary" cardKey="summary" />
         <div className={`grid gap-x-3 gap-y-5 ${summarySlots.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
-          {summarySlots.map((s, i) => <MonthSummary key={i} month={s} />)}
+          {/* called, not mounted: a component defined in render remounts every time and loses its lucide icons */}
+          {summarySlots.map((s, i) => <React.Fragment key={i}>{MonthSummary({ month: s })}</React.Fragment>)}
         </div>
       </div>
 

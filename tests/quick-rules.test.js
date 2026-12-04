@@ -69,4 +69,42 @@ assert.deepStrictEqual(move('โอนจาก xyz ไป abc 10'), ['transfer'
 assert.ok(QuickRules.parse('โอนจาก KTB', ctx).error);
 assert.strictEqual(one('เงินสดเหลือ 1000', { pending: [{ type: 'transfer', account: '03 KTB', to: 'Ake Cash', amount: 400 }] }).amount, 460);
 
+const cardCtx = {
+  accounts: ['Card A', 'Card B'], cards: { CARD1111: 'Card A' },
+  categories: { expense: ['Treat', 'Car Fuel'], income: [] },
+  history: [
+    { i_e: 0, category: 'Treat', account: 'Card B', notes: '', from_or_to: 'Dairy queen' },
+    { i_e: 0, category: 'Car Fuel', account: 'Card A', notes: '', from_or_to: 'Bangchak' }
+  ]
+};
+const alerts = text => QuickRules.parse(text, { ...ctx, ...cardCtx }).drafts;
+const pick = d => [d.amount, d.account, d.category, d.from_or_to, d.date, d.fromKey];
+const thai = 'การใช้บัตร UOB-1111 @DQ1135-CENTRAL RAMA2 98.00 THB วันที่ 02/12 วงเงินคงเหลือใช้ได้ 10,000.00 THB';
+const english = 'You have spent THB 98.00 using UOB card (ending UOB-1111) at @DQ1135-CENTRAL RAMA2 on 02/12. Available credit: THB 10,000.00';
+const treat = [98, 'Card A', 'Treat', 'Dairy queen', '2026-12-02', 'CARD1111'];
+assert.deepStrictEqual(alerts(thai).map(pick), [treat]);
+assert.deepStrictEqual(alerts(english).map(pick), [treat]);
+assert.deepStrictEqual(alerts(`${thai}\n\n${english}`).map(pick), [treat]);
+assert.strictEqual(alerts(`${thai}\n${thai}`).length, 2);
+const fuel = 'Your credit card 2222 spends 940 THB at 02/12,18:55 at BANGCHAK BGN-SUKSAWAT    CITY        THA. For enquiry, call 026295588.';
+// unknown card: the account is left for the user even though past entries at this shop name one
+assert.deepStrictEqual(alerts(fuel).map(pick), [[940, '', 'Car Fuel', 'Bangchak', '2026-12-02', 'CARD2222']]);
+assert.deepStrictEqual(alerts(fuel.replace('BANGCHAK BGN-SUKSAWAT    CITY', 'SOME SHOP CITY')).map(d => d.from_or_to), ['SOME SHOP']);
+assert.strictEqual(alerts(thai.replace('02/12', '28/12'))[0].date, '2025-12-28');
+
+const makro = 'มีการใช้บัตรยูโอบี X-1111 ที่ MAKRO_BRANCH THB 1,346.25 หากไม่ได้ทำรายการติดต่อ 02-000-0000';
+const otp = 'ชำระเงิน 426.93 THB @ LP AIS SERVICE OTP= 000000 (Ref TESTRF) ห้ามเปิดเผยรหัสนี้กับผู้อื่น';
+const sizzler = 'อนุมัติรายการ 717.00 THB บัตร X-2222 @ SZ-1049 THE RIVERSIDE  BA เวลา 20:05 น. วงเงินคงเหลือใช้ได้ 10,000.00 THB กรณีไม่ได้ทำรายการ โทร. 1115';
+const brief = d => [d.amount, d.account, d.from_or_to, d.date, d.fromKey, d.noDate];
+assert.deepStrictEqual(alerts(makro).map(brief), [[1346.25, 'Card A', 'Makro', ctx.today, 'CARD1111', true]]);
+assert.deepStrictEqual(alerts(otp).map(brief), [[426.93, '', 'AIS Fibre', ctx.today, 'CARDOTP', true]]);
+assert.deepStrictEqual(alerts(sizzler).map(brief), [[717, '', 'Sizzler', ctx.today, 'CARD2222', true]]);
+assert.ok(!/000000|TESTRF/.test(JSON.stringify(alerts(otp))), 'OTP is not kept');
+assert.ok(!alerts('ชำระเงิน 100 ค่าน้ำ').some(d => d.card), 'plain text is not an alert');
+
+assert.strictEqual(alerts(sizzler)[0].note, 'ร้าน Sizzler');
+
+assert.deepStrictEqual(alerts(fuel.replace('    CITY        THA', String.fromCharCode(10) + 'CITY' + String.fromCharCode(10) + 'THA')).map(d => [d.amount, d.from_or_to]), [[940, 'Bangchak']]);
+assert.deepStrictEqual(alerts(fuel.replace('BANGCHAK BGN-SUKSAWAT    CITY', 'SOME' + String.fromCharCode(10) + 'SHOP CITY')).map(d => d.from_or_to), ['SOME SHOP']);
+
 console.log('quick-rules ok');

@@ -82,18 +82,23 @@ window.QuickPage = {
         <div class="flex-1 overflow-y-auto">
           <div class="max-w-xl mx-auto p-3 space-y-3">
             <div class="bg-white rounded-2xl p-3 shadow-sm space-y-2">
-              <textarea id="quick-text" rows="2" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-lg"
-                placeholder="เช่น กาแฟ 50 หรือ เงินสดเหลือ 1000"></textarea>
-              <button onclick="QuickPage.add()" class="w-full py-2 rounded-full bg-[#2196f3] text-white font-bold">สร้างรายการรออนุมัติ</button>
-            </div>
-            <div class="bg-white rounded-2xl p-3 shadow-sm space-y-2">
-              <label class="flex items-center gap-2 text-sm text-slate-600">เฉพาะรูปของวันที่
-                <input id="quick-slip-date" type="date" value="${DB._msToDate(Date.now())}" class="flex-1 border border-slate-200 rounded-lg px-2 py-1.5">
-              </label>
-              <label class="block w-full py-2 rounded-full border border-[#2196f3] text-[#2196f3] text-center font-bold cursor-pointer">นำเข้าสลิป
-                <input id="quick-slip-files" type="file" accept="image/*" multiple class="hidden" onchange="QuickPage.importSlips([...this.files]); this.value = ''">
-              </label>
-              <p id="quick-slip-status" class="text-sm text-slate-500 text-center">ลบวันที่ออกถ้าต้องการอ่านรูปทุกวัน</p>
+              <div class="flex items-end gap-2">
+                <textarea id="quick-text" rows="1" class="flex-1 min-w-0 resize-none border border-slate-200 rounded-xl px-3 py-2 text-lg" aria-label="ข้อความรายการ"
+                  placeholder="กาแฟ 50 / วางข้อความบัตร" oninput="QuickPage.fitText()" onkeydown="QuickPage.textKey(event)"></textarea>
+                <button onclick="QuickPage.add()" class="shrink-0 w-11 h-11 flex items-center justify-center rounded-full bg-[#2196f3] text-white" title="สร้างรายการรออนุมัติ" aria-label="สร้างรายการรออนุมัติ"><i data-lucide="send" class="w-5 h-5"></i></button>
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="flex-1 flex items-center justify-center gap-2 h-11 rounded-full border border-[#2196f3] text-[#2196f3] font-bold cursor-pointer" title="นำเข้าสลิป">
+                  <i data-lucide="camera" class="w-5 h-5"></i>นำเข้าสลิป
+                  <input id="quick-slip-files" type="file" accept="image/*" multiple class="hidden" onchange="QuickPage.importSlips([...this.files]); this.value = ''">
+                </label>
+              </div>
+              <p id="quick-slip-status" class="empty:hidden text-sm text-slate-500 text-center"></p>
+              <form id="quick-cash" class="flex gap-2" onsubmit="event.preventDefault(); QuickPage.addCash()">
+                <input id="quick-cash-left" type="number" inputmode="decimal" step="any" min="0" class="flex-1 min-w-0 border border-slate-200 rounded-xl px-3 py-2 text-lg" aria-label="เงินสดคงเหลือ" oninput="QuickPage.previewCash()">
+                <button class="shrink-0 w-11 h-11 flex items-center justify-center rounded-full bg-[#2196f3] text-white disabled:opacity-50" title="บันทึกเงินสดคงเหลือ" aria-label="บันทึกเงินสดคงเหลือ"><i data-lucide="check" class="w-5 h-5"></i></button>
+              </form>
+              <p id="quick-cash-preview" class="empty:hidden text-sm text-right"></p>
             </div>
             <div id="quick-list" class="space-y-3"></div>
           </div>
@@ -146,8 +151,21 @@ window.QuickPage = {
       pending: this.drafts(),
       cashAccount: this.CASH_ACCOUNT,
       cashCategory: this.CASH_CATEGORY,
+      cards: this.slipAccounts().from,
       defaults: { expense: preset('expense'), income: preset('income') }
     };
+  },
+
+  fitText() {
+    const el = document.getElementById('quick-text');
+    el.style.height = 'auto';
+    if (el.value) el.style.height = `${Math.min(el.scrollHeight + 2, 200)}px`;
+  },
+
+  textKey(e) {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    this.add();
   },
 
   add() {
@@ -155,8 +173,47 @@ window.QuickPage = {
     if (!input.value.trim()) return;
     const { drafts, error } = QuickRules.parse(input.value, this._context());
     if (error) return Toast.show(error, 'warning');
-    this._store([...this.drafts(), ...drafts.map((d, i) => ({ ...d, id: `${Date.now()}-${i}` }))]);
+    this._store([...drafts.map((d, i) => ({ ...d, id: `${Date.now()}-${i}` })), ...this.drafts()]);
     input.value = '';
+    this.fitText();
+    this._renderList();
+  },
+
+  // ===== Cash left: only the counted amount is typed; the difference becomes the expense draft =====
+  _cashCtx: null,
+
+  _renderCash() {
+    const form = document.getElementById('quick-cash');
+    if (!form) return;
+    const ctx = this._cashCtx = this._context();
+    const known = ctx.cashAccount in ctx.balances;
+    form.querySelectorAll('input, button').forEach(el => { el.disabled = !known; });
+    document.getElementById('quick-cash-left').placeholder = known
+      ? `เงินสดนับได้ (ในระบบ ${TransactionsPage._money(QuickRules.cashBook(ctx))})`
+      : `ไม่พบบัญชีเงินสด ${ctx.cashAccount}`;
+    this.previewCash();
+  },
+
+  _cashResult(ctx) {
+    const value = document.getElementById('quick-cash-left').value;
+    if (value === '' || Number(value) < 0) return null;
+    return QuickRules._cash(Number(value), ctx.today, ctx);
+  },
+
+  previewCash() {
+    const el = document.getElementById('quick-cash-preview');
+    const result = this._cashResult(this._cashCtx);
+    el.className = `text-sm text-right ${result?.error ? 'text-amber-700' : 'text-red-600'}`;
+    if (!result) return el.textContent = '';
+    el.textContent = result.error || `จะสร้างรายจ่าย ${result.drafts[0].category} ${TransactionsPage._money(result.drafts[0].amount)}`;
+  },
+
+  addCash() {
+    const result = this._cashResult(this._context());
+    if (!result) return;
+    if (result.error) return Toast.show(result.error, 'warning');
+    this._store([{ ...result.drafts[0], id: `${Date.now()}-cash` }, ...this.drafts()]);
+    document.getElementById('quick-cash-left').value = '';
     this._renderList();
   },
 
@@ -195,24 +252,21 @@ window.QuickPage = {
   },
 
   async importSlips(files) {
-    const day = document.getElementById('quick-slip-date').value;
-    const chosen = files.filter(f => !day || DB._msToDate(f.lastModified) === day);
     const status = text => { const el = document.getElementById('quick-slip-status'); if (el) el.textContent = text; };
-    if (!chosen.length) return status('ไม่มีรูปของวันที่เลือก');
+    if (!files.length) return;
     if (this._reading) return;
     this._reading = true;
     const failed = [];
     try {
       await this.syncSlipAccounts();
       status('กำลังเตรียมตัวอ่าน ครั้งแรกอาจใช้เวลานาน');
-      await SlipOcr.read(chosen, (n, all) => status(`กำลังอ่านสลิป ${n}/${all}`), (file, gray, original) => {
+      await SlipOcr.read(files, (n, all) => status(`กำลังอ่านสลิป ${n}/${all}`), (file, gray, original) => {
         const { draft, error } = this._slipDraft(gray, original, DB._msToDate(file.lastModified));
         if (error) return failed.push(file.name);
-        this._store([...this.drafts(), draft]);
+        this._store([draft, ...this.drafts()]);
         this._renderList();
       });
-      const skipped = files.length - chosen.length;
-      status([`อ่านได้ ${chosen.length - failed.length} รูป`, skipped ? `ข้ามรูปวันอื่น ${skipped}` : '',
+      status([`อ่านได้ ${files.length - failed.length} รูป`,
         failed.length ? `อ่านไม่ได้: ${failed.join(', ')}` : ''].filter(Boolean).join(' · '));
     } catch (err) {
       status('อ่านสลิปไม่สำเร็จ: ' + (err.message || err));
@@ -252,11 +306,24 @@ window.QuickPage = {
       .some(r => DB._msToDate(r.date) === d.date);
   },
 
+  _warning(text) {
+    return `<p class="text-xs font-bold text-amber-700 bg-amber-50 rounded-lg px-2 py-1">${TransactionsPage._esc(text)}</p>`;
+  },
+
+  // a second purchase of the same amount on one day is possible, so a card alert only warns
+  _alertNotes(d) {
+    const otp = d.card === 'OTP';
+    return (otp ? this._warning('ข้อความ OTP ยังไม่ยืนยันว่าชำระสำเร็จ') : '')
+      + (d.noDate ? this._warning('ข้อความไม่มีวันที่ ตรวจวันที่ก่อนอนุมัติ') : '')
+      + (d.account && this._alreadySaved(d) ? this._warning('มีรายการยอดนี้ในบัตรและวันเดียวกันแล้ว ตรวจก่อนอนุมัติ') : '');
+  },
+
   _slipNotes(d) {
+    if (d.card) return this._alertNotes(d);
     if (!d.bank) return '';
     const warnings = [...d.warnings, ...(this._alreadySaved(d) ? ['มีรายการยอดนี้ในวันเดียวกันแล้ว อนุมัติซ้ำไม่ได้'] : [])];
     return `<p class="text-xs text-slate-500">จากสลิป ${d.bank}</p>`
-      + warnings.map(w => `<p class="text-xs font-bold text-amber-700 bg-amber-50 rounded-lg px-2 py-1">${TransactionsPage._esc(w)}</p>`).join('');
+      + warnings.map(w => this._warning(w)).join('');
   },
 
   _typeSelect(d, field, set) {
@@ -301,7 +368,7 @@ window.QuickPage = {
           <input type="number" inputmode="decimal" class="${field} text-right font-bold" value="${d.amount}" ${set('amount')} aria-label="จำนวนเงิน">
           <select class="${field} ${d.category ? '' : '!border-red-500'}" ${set('category')} aria-label="หมวด">
             ${this._categoryOptions(d.type, d.category)}</select>
-          <div><select class="${field}" ${set('account')} aria-label="บัญชี"><option value="">เลือกบัญชี</option>${TransactionsPage._entryAccounts().map(a => option(a.name, d.account)).join('')}</select>${balance(d.account)}</div>
+          <div><select class="${field} ${d.account ? '' : '!border-red-500'}" ${set('account')} aria-label="บัญชี"><option value="">เลือกบัญชี</option>${TransactionsPage._entryAccounts().map(a => option(a.name, d.account)).join('')}</select>${balance(d.account)}</div>
           <input type="date" class="${field}" value="${d.date}" ${set('date')} aria-label="วันที่">
           <input type="text" class="${field}" value="${esc(d.note)}" placeholder="โน้ต" ${set('note')} aria-label="โน้ต">
         </div>
@@ -323,12 +390,52 @@ window.QuickPage = {
     return !!(d.amount > 0 && d.account && d.date && filled && !(d.bank && this._alreadySaved(d)));
   },
 
+  _listHeader(drafts) {
+    const button = (action, icon, label, color, enabled) => `<button onclick="QuickPage.${action}()" ${enabled ? '' : 'disabled'} class="shrink-0 p-2 rounded-full border bg-white ${enabled ? color : 'border-slate-200 text-slate-300'}" title="${label}" aria-label="${label}"><i data-lucide="${icon}" class="w-5 h-5"></i></button>`;
+    return `<div class="flex items-center gap-2 px-1">
+        <p class="flex-1 text-sm text-slate-500">รออนุมัติ ${drafts.length} รายการ (ยังไม่ถูกบันทึก)</p>
+        ${button('discardAll', 'trash-2', 'ทิ้งทั้งหมด', 'border-red-500 text-red-600', true)}
+        ${button('approveAll', 'check-check', 'อนุมัติทั้งหมด', 'border-green-600 text-green-600', drafts.some(d => this._ready(d)))}
+      </div>`;
+  },
+
+  discardAll() {
+    const count = this.count();
+    if (!count || !confirm(`ทิ้งรายการรออนุมัติทั้งหมด ${count} รายการ?`)) return;
+    this._store([]);
+    this._renderList();
+  },
+
+  // only complete drafts are saved, oldest first; the first failure stops the run
+  async approveAll() {
+    const drafts = this.drafts();
+    const ready = drafts.filter(d => this._ready(d)).reverse();
+    if (this._bulk || !ready.length) return;
+    const left = drafts.length - ready.length;
+    const warned = ready.filter(d => d.noDate || d.card === 'OTP' || d.warnings?.length || this._alreadySaved(d)).length;
+    const message = [`บันทึก ${ready.length} รายการ?`,
+      warned ? `มี ${warned} รายการที่มีคำเตือน` : '',
+      left ? `อีก ${left} รายการยังกรอกไม่ครบ จะไม่ถูกบันทึก` : ''].filter(Boolean).join(String.fromCharCode(10));
+    if (!confirm(message)) return;
+    this._bulk = true;
+    try {
+      for (const { id } of ready) {
+        await this.approve(id);
+        const kept = this.drafts().find(d => d.id === id);
+        if (kept && this._ready(kept)) break;
+      }
+    } finally {
+      this._bulk = false;
+    }
+  },
+
   _renderList() {
     const list = document.getElementById('quick-list');
     if (!list) return;
+    this._renderCash();
     const drafts = this.drafts();
     list.innerHTML = drafts.length
-      ? `<p class="text-sm text-slate-500 px-1">รออนุมัติ ${drafts.length} รายการ (ยังไม่ถูกบันทึก)</p>${drafts.map(d => this._card(d)).join('')}`
+      ? `${this._listHeader(drafts)}${drafts.map(d => this._card(d)).join('')}`
       : '<p class="text-center text-slate-400 py-8">ไม่มีรายการรออนุมัติ</p>';
     lucide.createIcons();
   },
@@ -598,7 +705,7 @@ window.QuickPage = {
     try {
       const { error } = d.type === 'transfer'
         ? await DB.saveTransfer({ from: d.account, to: d.to, amount: d.amount, note: d.note, date: d.date })
-        : await DB.saveEntry({ type: d.type, amount: d.amount, category: d.category, account: d.account, note: d.note, date: d.date });
+        : await DB.saveEntry({ type: d.type, amount: d.amount, category: d.category, account: d.account, from_or_to: d.from_or_to, note: d.note, date: d.date });
       if (error) return Toast.show('บันทึกไม่สำเร็จ: ' + error.message, 'error');
       if (d.label && d.type !== 'transfer') await this.remember(d.label.toLowerCase(), d);
       if (d.fromKey) {
