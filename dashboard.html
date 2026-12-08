@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
-  <title>FastBudget Online v2.12</title>
+  <title>FastBudget Online v2.13</title>
 
   <!-- TailwindCSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -208,7 +208,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
-  <script src="js/config.js?v=34"></script>
+  <script src="js/config.js?v=35"></script>
   <script src="js/bank-brands.js?v=2"></script>
   <script>
     if (window.AppConfig) {
@@ -779,10 +779,14 @@
 
     (async () => {
       if (new URLSearchParams(location.search).has('demo') && window.sb) {
+        setPickerMode(true);   // no Google button while the demo account signs in
+        showPickerStatus('กำลังเข้าโหมดสาธิต...');
         try {
           await signInDemo();
         } catch (err) {
           console.error('Demo sign-in error:', err);
+          setPickerMode(false);
+          showPickerStatus('');
           Toast.show('เข้าโหมดสาธิตไม่สำเร็จ: ' + err.message, 'error');
         }
       }
