@@ -1,5 +1,5 @@
 // Bump เมื่อ deploy version ใหม่ -- ให้ตรงกับ AppConfig.version ใน js/config.js
-const CACHE_NAME = "fastbudget-pwa-v2.11.0";
+const CACHE_NAME = "fastbudget-pwa-v2.12.0";
 const APP_SHELL = [
   "./", // index.html
   "./dashboard.html",
@@ -46,7 +46,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (new URL(event.request.url).hostname.endsWith(".supabase.co")) {
+  const url = new URL(event.request.url);
+  if (url.hostname.endsWith(".supabase.co") || url.pathname.startsWith("/api/")) {
     return;
   }
 

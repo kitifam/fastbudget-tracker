@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
-  <title>FastBudget Online v2.11</title>
+  <title>FastBudget Online v2.12</title>
 
   <!-- TailwindCSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -208,7 +208,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
-  <script src="js/config.js?v=33"></script>
+  <script src="js/config.js?v=34"></script>
   <script src="js/bank-brands.js?v=2"></script>
   <script>
     if (window.AppConfig) {
@@ -218,16 +218,16 @@
     }
   </script>
   <script src="js/toast.js?v=2"></script>
-  <script src="js/auth.js?v=5"></script>
+  <script src="js/auth.js?v=6"></script>
   <script src="js/transaction-rules.js?v=4"></script>
-  <script src="js/db.js?v=32"></script>
+  <script src="js/db.js?v=33"></script>
   <script src="js/fb-backup.js?v=1"></script>
   <script src="js/fb-sync.js?v=3"></script>
-  <script src="js/components/transactions.js?v=38"></script>
-  <script src="js/quick-rules.js?v=10"></script>
+  <script src="js/components/transactions.js?v=39"></script>
+  <script src="js/quick-rules.js?v=11"></script>
   <script src="js/slip-rules.js?v=4"></script>
   <script src="js/slip-ocr.js?v=2"></script>
-  <script src="js/components/quick.js?v=29"></script>
+  <script src="js/components/quick.js?v=30"></script>
   <script src="js/components/accounts.js?v=25"></script>
   <script src="js/components/investments.js?v=32"></script>
   <script type="text/babel" src="js/components/overview.jsx?v=55"></script>
@@ -235,10 +235,10 @@
   <script src="js/components/schedules.js?v=5"></script>
   <script src="js/bill-rules.js?v=4"></script>
   <script src="js/bill-import.js?v=1"></script>
-  <script src="js/components/bills.js?v=11"></script>
+  <script src="js/components/bills.js?v=14"></script>
   <script src="js/components/notify.js?v=1"></script>
   <script src="js/components/budgets.js?v=6"></script>
-  <script src="js/components/preferences.js?v=8"></script>
+  <script src="js/components/preferences.js?v=9"></script>
   <script src="js/components/summary.js?v=9"></script>
   <script src="js/components/reports.js?v=6"></script>
   <script src="js/components/forecast.js?v=1"></script>
@@ -283,6 +283,7 @@
       try {
         const SQL = await getSqlJs();
         const result = await FbSync.load(SQL, showPickerStatus);
+        if (!result && await isDemoSession()) return seedDemo();
         if (!result) {
           onlineState = 'empty';
           window.sqliteDB = null;
@@ -706,12 +707,93 @@
       document.body.appendChild(script);
     }
 
-    Auth.onChange(session => {
-      renderAuthStatus(session);
-      if (session && onlineState === 'off') setTimeout(startOnline, 0);
-      if (!session && onlineState === 'off') setTimeout(startDevMode, 0);
-      if (!session && onlineState !== 'off' && !_devMode) location.reload();
-    });
+    // ===================================================
+    // Demo account: /dashboard?demo=1 signs in the shared demo user (no Google) and fills it with made-up data
+    // ===================================================
+    const DEMO_EMAIL = 'fastbudget.demo@example.com';   // keep in step with api/_demo.js
+
+    async function isDemoSession() {
+      return (await Auth.getOnlineSession())?.user?.email === DEMO_EMAIL;
+    }
+
+    async function signInDemo() {
+      const current = await Auth.getOnlineSession();
+      if (current?.user?.email === DEMO_EMAIL) return;
+      if (current) await Auth.signOut();
+      const res = await fetch('/api/demo');
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+      const { error } = await window.sb.auth.setSession({ access_token: body.access_token, refresh_token: body.refresh_token });
+      if (error) throw error;
+      history.replaceState(null, '', location.pathname + location.hash);   // a later reload after signing out stays signed out
+    }
+
+    function loadScriptOnce(src) {
+      return new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = src;
+        el.onload = resolve;
+        el.onerror = () => reject(new Error(`โหลด ${src} ไม่ได้`));
+        document.body.appendChild(el);
+      });
+    }
+
+    // Replaces the demo user's online data with the made-up data (also used by the reset button)
+    async function seedDemo() {
+      showPickerStatus('กำลังเตรียมข้อมูลตัวอย่าง...');
+      try {
+        const SQL = await getSqlJs();
+        if (!window.MockData) await loadScriptOnce('js/mock-data.js?v=2');
+        await FbSync.importBak(SQL, MockData.build(SQL, FbBackup).export(), 'DEMO', showPickerStatus);
+        await window.sb.from('bill_reminder').delete().gt('id', 0);
+        const bills = MockData.bills().map(({ id, ...bill }) => bill);
+        const { error } = await window.sb.from('bill_reminder').insert(bills);
+        if (error) console.error('Demo bills:', error.message);
+        // import keeps a copy of the previous data; the demo has no use for them
+        const folder = `${await FbSync.uid()}/backups`;
+        const { data: old } = await window.sb.storage.from(FbSync.BUCKET).list(folder);
+        if (old?.length) await window.sb.storage.from(FbSync.BUCKET).remove(old.map(f => `${folder}/${f.name}`));
+      } catch (err) {
+        console.error('Demo seed error:', err);
+        onlineState = 'error';
+        hideDbPicker();
+        return Toast.show('เตรียมข้อมูลตัวอย่างไม่สำเร็จ: ' + err.message, 'error');
+      }
+      return startOnline();
+    }
+
+    async function resetDemo() {
+      if (!confirm('รีเซ็ตข้อมูลตัวอย่างกลับเป็นค่าเริ่มต้น?')) return;
+      await seedDemo();
+    }
+
+    async function showDemoBadge(session) {
+      document.getElementById('demo-badge')?.remove();
+      if (session?.user?.email !== DEMO_EMAIL) return;
+      document.body.insertAdjacentHTML('beforeend', `
+        <div id="demo-badge" class="fixed bottom-4 left-4 z-[90] flex items-center gap-2 pl-4 pr-1 py-1 rounded-full bg-amber-500 text-white text-sm font-bold shadow-lg">
+          <span>โหมดสาธิต (ข้อมูลตัวอย่าง)</span>
+          <button onclick="resetDemo()" class="px-3 py-1 rounded-full bg-white/25">รีเซ็ต</button>
+        </div>`);
+    }
+
+    (async () => {
+      if (new URLSearchParams(location.search).has('demo') && window.sb) {
+        try {
+          await signInDemo();
+        } catch (err) {
+          console.error('Demo sign-in error:', err);
+          Toast.show('เข้าโหมดสาธิตไม่สำเร็จ: ' + err.message, 'error');
+        }
+      }
+      Auth.onChange(session => {
+        renderAuthStatus(session);
+        showDemoBadge(session);
+        if (session && onlineState === 'off') setTimeout(startOnline, 0);
+        if (!session && onlineState === 'off') setTimeout(startDevMode, 0);
+        if (!session && onlineState !== 'off' && !_devMode) location.reload();
+      });
+    })();
 
   </script>
 

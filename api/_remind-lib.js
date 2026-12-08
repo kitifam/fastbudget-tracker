@@ -72,6 +72,9 @@ export async function collectItems(sb, uid, today, R) {
     .eq('use_account', 1).gt('payment_day', 0).order('_id'));
   if (!cards.length) return items;
 
+  const skipRows = await fetchAll(() => sb.from('card_reminder_skip').select('card,due').eq('user_id', uid).order('due'));
+  const skipped = new Set(skipRows.map(r => `${r.card}|${r.due}`));
+
   const since = Date.parse(`${today}T00:00:00Z`) - 70 * 86400000;
   // A payment is a pair of rows; the card's side is the income row (i_e = 1) in a transfer category
   const transfers = await fetchAll(() => sb.from('income_or_expense').select('account,date').eq('user_id', uid).is('deleted_at', null)
@@ -87,7 +90,7 @@ export async function collectItems(sb, uid, today, R) {
   for (const card of cards) {
     const owed = await cardOutstanding(sb, uid, card, cutoffs);
     const date = R.cardReminderDate(card.payment_day, today, owed, paid.get(card.name) || []);
-    if (!date) continue;
+    if (!date || skipped.has(`${card.name}|${date}`)) continue;
     // the amount is what the statement closed before this due date came to; nothing to pay means no reminder
     const period = R.statementForDue(card.starting_day > 0 ? card.starting_day : 1, date);
     const amount = Math.max(0, -await statementNet(sb, uid, card.name, period));

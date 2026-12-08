@@ -32,7 +32,7 @@ const Auth = {
   async signInWithGoogle() {
     const { error } = await window.sb.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.AppUrl.dashboard() }
+      options: { redirectTo: window.AppUrl.dashboard(), queryParams: { prompt: 'select_account' } }
     });
     if (error) throw error;
   },

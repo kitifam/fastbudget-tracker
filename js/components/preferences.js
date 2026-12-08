@@ -336,6 +336,83 @@ const PreferencesPage = {
       .map(t => ({ ...t, icon: icons[t.i_e + '|' + t.category] }));
   },
 
+  // Starter sets by role: [type, name, value (0 = varies), category names to try in order]
+  STARTER_SETS: {
+    student: { label: 'นักเรียน / นักศึกษา', items: [
+      ['expense', 'ข้าวกลางวัน', 50, ['Eating out', 'Food/Drinks', 'Food']],
+      ['expense', 'ขนม / เครื่องดื่ม', 30, ['Bar', 'Food/Drinks', 'Eating out']],
+      ['expense', 'ค่ารถ / เดินทาง', 40, ['Bus', 'Transportation']],
+      ['expense', 'อุปกรณ์การเรียน', 100, ['Education', 'Books/Magazines', 'Shopping']],
+      ['expense', 'ค่าเน็ตมือถือ', 200, ['Phone', 'Communication', 'Home', 'Other (Expenses)']],
+      ['expense', 'ดูหนัง / เล่นเกม', 150, ['Entertainment']],
+      ['income', 'เงินค่าขนม', 500, ['Allowance', 'Other (Income)', 'Odd jobs', 'Salary']],
+      ['income', 'งานพิเศษ', 300, ['Odd jobs', 'Salary', 'Other (Income)']]
+    ] },
+    family: { label: 'ครอบครัว', items: [
+      ['expense', 'ซื้อของเข้าบ้าน', 800, ['Groceries', 'Food/Drinks']],
+      ['expense', 'อาหารนอกบ้าน', 400, ['Eating out', 'Food/Drinks']],
+      ['expense', 'ค่าไฟ', 0, ['Energy bill', 'Utilities', 'Home']],
+      ['expense', 'ค่าน้ำ', 0, ['Water bill', 'Utilities', 'Home']],
+      ['expense', 'ค่าอินเทอร์เน็ต', 600, ['Home', 'Utilities', 'Other (Expenses)']],
+      ['expense', 'ค่าน้ำมัน', 500, ['Fuel', 'Car Fuel', 'Transportation', 'Car']],
+      ['expense', 'ค่าเล่าเรียนบุตร', 0, ['Education']],
+      ['expense', 'ค่ายา / หมอ', 0, ['Health', 'Medical']],
+      ['income', 'เงินเดือน', 0, ['Salary', 'Work+']],
+      ['income', 'ค่าเช่า', 0, ['Other (Income)', 'Salary']]
+    ] },
+    worker: { label: 'ทำงานประจำ / ฟรีแลนซ์', items: [
+      ['expense', 'กาแฟ', 60, ['Bar', 'Eating out', 'Food/Drinks']],
+      ['expense', 'อาหารกลางวัน', 80, ['Eating out', 'Food/Drinks', 'Food']],
+      ['expense', 'ค่าทางด่วน', 50, ['Express way', 'Transportation']],
+      ['expense', 'ค่าน้ำมัน', 500, ['Fuel', 'Car Fuel', 'Transportation', 'Car']],
+      ['expense', 'ค่าโทรศัพท์', 399, ['Phone', 'Communication', 'Home', 'Other (Expenses)']],
+      ['expense', 'สมัครสมาชิกรายเดือน', 199, ['Entertainment']],
+      ['income', 'เงินเดือน', 0, ['Salary', 'Work+']],
+      ['income', 'รายได้ฟรีแลนซ์', 0, ['Odd jobs', 'Salary', 'Other (Income)']],
+      ['income', 'เงินคืน / ดอกเบี้ย', 0, ['Cashback', 'Interest', 'Other (Income)']]
+    ] }
+  },
+
+  openStarterSets() {
+    const set = (key, s) => `
+      <button onclick="PreferencesPage.installStarter('${key}')" class="w-full text-left px-8 py-4 hover:bg-slate-50">
+        <span class="block text-lg text-slate-800">${s.label}</span>
+        <span class="block text-sm text-slate-500">${s.items.map(i => i[1]).join(', ')}</span>
+      </button>`;
+    this._modal(`
+      <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md py-6 animate-fade-in-up max-h-[90vh] overflow-y-auto">
+        <h3 class="text-center text-2xl font-bold text-slate-800">Template ตั้งต้น</h3>
+        <p class="text-center text-sm text-slate-500 px-6 mb-3">เลือกชุดที่ตรงกับคุณ ระบบเพิ่มเฉพาะที่ยังไม่มีชื่อซ้ำ และแก้ไขหรือลบทีหลังได้</p>
+        ${Object.entries(this.STARTER_SETS).map(([k, s]) => set(k, s)).join('')}
+      </div>`, 'items-end sm:items-center');
+  },
+
+  // Uses the first listed category the user really has; the cash account (else the first account) as the account
+  async installStarter(key) {
+    const set = this.STARTER_SETS[key];
+    const accounts = DB._query('SELECT name FROM account WHERE use_account = 1 ORDER BY position, _id').map(a => a.name);
+    const account = accounts.find(n => /cash|wallet|เงินสด|กระเป๋า/i.test(n)) || accounts[0];
+    if (!account) return Toast.show('ยังไม่มีบัญชี กรุณาเพิ่มบัญชีก่อน', 'error');
+    const have = ei => new Set(DB._query('SELECT name FROM categories_table WHERE ei = ?', [ei]).map(c => c.name));
+    const categories = { expense: have(0), income: have(1) };
+    const taken = new Set(DB._query('SELECT name FROM recurrent_income_or_expense').map(t => String(t.name).trim().toLowerCase()));
+    const todo = set.items.filter(([, name]) => !taken.has(name.toLowerCase()));
+    if (!todo.length) return Toast.show('มี template ชุดนี้ครบแล้ว', 'info');
+    if (!confirm(`ติดตั้งชุด "${set.label}" (${todo.length} รายการ) ใช้บัญชี ${account}?`)) return;
+    this.closeModal();
+    let added = 0;
+    for (const [type, name, amount, candidates] of todo) {
+      const category = candidates.find(c => categories[type].has(c));
+      if (!category) continue;
+      const { error } = await DB.saveRecurrent({ type, name, amount, category, account, from_or_to: '', note: '' });
+      if (error) return Toast.show(error.message, 'error');
+      added++;
+    }
+    TransactionsPage.templates = await DB.getRecurrent(null);
+    Toast.show(added < todo.length ? `เพิ่ม ${added} รายการ (ข้าม ${todo.length - added} รายการที่ไม่พบหมวดหมู่)` : `เพิ่ม ${added} รายการแล้ว`, 'success');
+    this.go('templates');
+  },
+
   _renderTemplates() {
     const list = this._templates();
     this._tpl = list;
@@ -343,7 +420,8 @@ const PreferencesPage = {
     const accent = income ? '#4caf50' : '#f44336';
     const soft = income ? 'bg-[#e8f5e9]' : 'bg-[#fde8ea]';
     return `
-      <div class="p-3">
+      <div class="p-3 space-y-2">
+        <button onclick="PreferencesPage.openStarterSets()" class="w-full py-4 rounded-full bg-[#2196f3] text-white font-bold tracking-widest">ติดตั้ง TEMPLATE ตั้งต้น</button>
         <button onclick="PreferencesPage.alphabetical()" class="w-full py-4 rounded-full ${income ? 'bg-[#a5d6a7]' : 'bg-[#ef9a9a]'} font-bold tracking-widest text-slate-800">ALPHABETICAL ORDER</button>
       </div>
       <div class="bg-white">

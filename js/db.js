@@ -879,6 +879,16 @@ const DB = {
     if (!window.sb) return { error: { message: 'ยังไม่ได้เชื่อมต่อ Supabase' } };
     return window.sb.from('bill_reminder').delete().eq('id', id);
   },
+  // Card due dates the user chose to skip; own Supabase table (not in the .bak). Set of "card|YYYY-MM-DD"
+  async getCardSkips() {
+    if (!window.sb) return new Set();
+    const { data } = await window.sb.from('card_reminder_skip').select('card,due');
+    return new Set((data || []).map(r => `${r.card}|${r.due}`));
+  },
+  async skipCardDue(card, due) {
+    if (!window.sb) return { error: { message: 'ยังไม่ได้เชื่อมต่อ Supabase' } };
+    return window.sb.from('card_reminder_skip').upsert({ card, due });
+  },
   // Net of a card's own income and expenses between two days (card payments left out); an expense-only statement is negative
   getCardPeriodNet(cardName, fromDate, toDate) {
     const ph = this.TRANSFER_CATEGORIES.map(() => '?').join(',');

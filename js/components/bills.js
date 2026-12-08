@@ -12,13 +12,13 @@ const BillsPage = {
 
     // Bills and card dues as plain data; the Overview card uses it without touching the page state
     async _collect(userId) {
-        const [{ rows: bills, error }, cards, categories, accounts] = await Promise.all([
-            DB.getBills(), DB.getCreditCards(userId), DB.getCategories(userId), DB.getAccounts(userId)
+        const [{ rows: bills, error }, cards, categories, accounts, skips] = await Promise.all([
+            DB.getBills(), DB.getCreditCards(userId), DB.getCategories(userId), DB.getAccounts(userId), DB.getCardSkips()
         ]);
         const today = TransactionsPage._today();
         const names = accounts.filter(a => a.use_account === undefined || a.use_account > 0).map(a => a.name)
             .filter(Boolean).sort((a, b) => a.localeCompare(b, 'th', { numeric: true, sensitivity: 'base' }));
-        const rows = [...bills.map(b => this._billRow(b)), ...this._cardRows(cards, today)];
+        const rows = [...bills.map(b => this._billRow(b)), ...this._cardRows(cards, today).filter(r => !skips.has(`${r.name}|${r.date}`))];
         return { bills, cards, categories, names, today, rows, error };
     },
 
@@ -184,7 +184,7 @@ const BillsPage = {
           <div class="py-6">
             <h3 class="text-center text-2xl font-bold text-slate-800 px-6 truncate">${this._esc(r.name)}</h3>
             <p class="text-center text-slate-500 mb-3">${this._ymd(r.date)}</p>
-            ${paid}${manage}
+            ${paid}${manage}${item('bell-off', 'Skip this round', `BillsPage.skipCard(${i})`)}
           </div>`);
     },
 
@@ -192,6 +192,19 @@ const BillsPage = {
     viewCardTransactions(i) {
         this.closeOverlay();
         TransactionsPage.openCardView(this.cards.find(c => c.id === this.rows[i].id));
+    },
+
+    // Skips this round only: a card is hidden for this due date, a stored bill moves to its next date (a one-off bill is removed)
+    async skipCard(i) {
+        const r = this.rows[i];
+        if (r.source !== 'card') {
+            this.closeOverlay();
+            return this._advance(this.bills.find(b => b.id === r.id));
+        }
+        this.closeOverlay();
+        const { error } = await DB.skipCardDue(r.name, r.date);
+        if (error) return Toast.show('ข้ามไม่สำเร็จ: ' + error.message, 'error');
+        await this.refresh();
     },
 
     // ===== Mark as paid =====

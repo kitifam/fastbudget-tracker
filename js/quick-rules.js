@@ -23,7 +23,7 @@ const QuickRules = {
     { re: /อนุมัติรายการ\s*([\d,]+(?:\.\d+)?)\s*THB\s+บัตร\s*X-(\d{4})\s+@\s*(.+?)\s+เวลา/g, order: ['amount', 'card', 'shop'] }
   ],
   // shop codes in alerts -> the name already used in past entries
-  SHOPS: [[/^DQ\d*\b/i, 'Dairy queen'], [/^BANGCHAK\b/i, 'Bangchak'], [/^MAKRO/i, 'Makro'], [/\bAIS SERVICE\b/i, 'AIS Fibre'], [/^SZ-?\d+/i, 'Sizzler']],
+  SHOPS: [[/^DQ\d*\b/i, 'Dairy queen'], [/^BANGCHAK\b/i, 'Bangchak'], [/^MAKRO/i, 'Makro'], [/\bAIS SERVICE\b/i, 'AIS Fibre'], [/^SZ-?\d+/i, 'Sizzler'], [/^SHOPEEP?\b/i, 'SHOPEE']],
 
   _shop(raw) {
     // the city column follows the shop name after a run of spaces

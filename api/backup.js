@@ -2,6 +2,7 @@
 // Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, RESEND_API_KEY
 // Optional: BACKUP_USER_IDS (comma separated, default every user with imported data), BACKUP_EMAIL_TO, BACKUP_EMAIL_FROM
 import { createClient } from '@supabase/supabase-js';
+import { DEMO_EMAIL } from './_demo.js';
 import { emailBackupFile, loadFbBackup, loadSql, runUserBackup } from './_backup-lib.js';
 
 const DEFAULT_TO = 'kitifam.yt@gmail.com';
@@ -34,6 +35,7 @@ export default async function handler(req, res) {
     } else {
       const { data } = token ? await sb.auth.getUser(token) : { data: null };
       if (!data?.user) return res.status(401).json({ error: 'unauthorized' });
+      if (data.user.email === DEMO_EMAIL && req.query?.action === 'email') return res.status(403).json({ error: 'not available in demo' });
       uids = [data.user.id];
     }
 

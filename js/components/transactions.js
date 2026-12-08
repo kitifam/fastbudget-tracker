@@ -97,18 +97,13 @@ window.TransactionsPage = {
         if (type === 'transfer') {
             const visible = this.accounts.filter(a => a.use_account === undefined || a.use_account === 1);
             const accountId = this.filters.accountId || (visible.length > 0 ? visible[0].id : '');
-            const cashAcc = visible.find(a => a.name.toLowerCase().includes('cash'));
-            const toAccountId = cashAcc?.id || '';
             const nameOf = id => this.accounts.find(a => String(a.id) === String(id))?.name || '';
-            this._renderFullForm({
-                type: 'transfer',
-                account_name: nameOf(accountId),
-                to_account_name: nameOf(toAccountId),
-                amount: '', note: '', date: this._today()
-            });
+            await this.openTransfer(accountName || nameOf(accountId));
         } else {
             const preset = window.Prefs?.get(`newtx.account.${type}`, '');
-            const account = accountName || (this._entryAccounts().some(a => a.name === preset) ? preset : '') || this._entryAccounts()[0]?.name || '';
+            const names = this._entryAccounts().map(a => a.name);
+            const fallback = type === 'expense' ? this._cashName() : '';
+            const account = accountName || (names.includes(preset) ? preset : '') || fallback || names[0] || '';
             this._renderFullForm({ type, category_id: '', account_name: account, amount: '', note: '', date: this._today() });
             this._openCategoryPicker();
         }
@@ -978,8 +973,19 @@ window.TransactionsPage = {
         return { ...base, type: tx.type, category_id: tx.category_id, account_name: name, from_or_to: tx.from_or_to };
     },
 
+    // The cash account (name contains "cash"), the default place money is spent from and moved into
+    _cashName() {
+        return this._entryAccounts().find(a => !a.isCard && a.name.toLowerCase().includes('cash'))?.name || '';
+    },
+
+    // Opened on the cash account itself, the cash account is the destination and the source is left to pick
     async openTransfer(fromName = '', toName = '') {
         await this._ensureLookups(true);
+        const cash = this._cashName();
+        if (cash && !toName) {
+            toName = cash;
+            if (fromName === cash) fromName = '';
+        }
         this._renderFullForm({ type: 'transfer', account_name: fromName, to_account_name: toName, amount: '', note: '', date: this._today() });
     },
 

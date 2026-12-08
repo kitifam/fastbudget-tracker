@@ -104,6 +104,10 @@ assert.ok(!alerts('ชำระเงิน 100 ค่าน้ำ').some(d => d
 
 assert.strictEqual(alerts(sizzler)[0].note, 'ร้าน Sizzler');
 
+const shopee = 'You have spent THB 419.00 using UOB card (ending UOB-2688) at @SHOPEEP*SHOPEE on 07/12. Available credit: THB 765,107.00';
+assert.strictEqual(alerts(shopee)[0].note, 'ร้าน SHOPEE');
+assert.strictEqual(alerts(shopee)[0].from_or_to, 'SHOPEE');
+
 assert.deepStrictEqual(alerts(fuel.replace('    CITY        THA', String.fromCharCode(10) + 'CITY' + String.fromCharCode(10) + 'THA')).map(d => [d.amount, d.from_or_to]), [[940, 'Bangchak']]);
 assert.deepStrictEqual(alerts(fuel.replace('BANGCHAK BGN-SUKSAWAT    CITY', 'SOME' + String.fromCharCode(10) + 'SHOP CITY')).map(d => d.from_or_to), ['SOME SHOP']);
 

@@ -77,6 +77,7 @@ window.QuickPage = {
         <div class="bg-[#2196f3] text-white px-3 py-3 flex items-center gap-3 shadow-md shrink-0">
           <button onclick="QuickPage.close()" class="p-2 rounded-full hover:bg-white/10" aria-label="Close"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
           <h2 class="flex-1 text-xl font-medium">บันทึกด่วน</h2>
+          <button onclick="QuickPage.openTemplates()" class="p-2 rounded-full hover:bg-white/10" title="Templates" aria-label="Templates"><i data-lucide="star" class="w-5 h-5"></i></button>
           <button onclick="QuickPage.openWords()" class="px-3 py-1.5 rounded-full bg-white/20 text-sm font-bold">คำที่จำไว้</button>
         </div>
         <div class="flex-1 overflow-y-auto">
@@ -455,6 +456,50 @@ window.QuickPage = {
 
   discard(id) {
     this._store(this.drafts().filter(d => d.id !== id));
+    this._renderList();
+  },
+
+  // ===== Templates: tap one to add it to the pending list =====
+  openTemplates() {
+    document.getElementById('quick-templates')?.remove();
+    const esc = x => TransactionsPage._esc(x);
+    const templates = TransactionsPage.templates || [];
+    const row = (t, i) => {
+      const icon = TransactionsPage._safeIcon(t.categories?.icon || 'layout-template');
+      const color = TransactionsPage.categories.find(c => String(c.id) === String(t.category_id))?.color || '#94a3b8';
+      return `
+        <button onclick="QuickPage.useTemplate(${i})" class="w-full flex items-center gap-3 bg-white rounded-2xl p-3 shadow-sm text-left active:bg-slate-50">
+          <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0 text-white" style="background-color:${color}"><i data-lucide="${icon}" class="w-5 h-5"></i></div>
+          <div class="flex-1 min-w-0">
+            <p class="font-bold text-slate-700 truncate">${esc(t.name)}</p>
+            <p class="text-xs text-slate-400 truncate">${esc(t.category)}${t.account ? ` · ${esc(t.account)}` : ''}</p>
+          </div>
+          ${t.amount ? `<p class="font-bold text-slate-800 shrink-0">${TransactionsPage._money(t.amount)}</p>` : ''}
+        </button>`;
+    };
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="quick-templates" class="fixed inset-0 z-[118] bg-slate-100 flex flex-col">
+        <div class="bg-[#2196f3] text-white px-3 py-3 flex items-center gap-3 shadow-md shrink-0">
+          <button onclick="document.getElementById('quick-templates').remove()" class="p-2 rounded-full hover:bg-white/10" aria-label="Back"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
+          <h2 class="text-xl font-medium">Templates</h2>
+        </div>
+        <div class="flex-1 overflow-y-auto"><div class="max-w-xl mx-auto p-3 space-y-2">
+          ${templates.length ? templates.map(row).join('') : '<p class="text-center text-slate-400 py-8">ยังไม่มี Template (สร้างได้ที่ Preferences)</p>'}
+        </div></div>
+      </div>`);
+    lucide.createIcons();
+  },
+
+  useTemplate(index) {
+    const t = (TransactionsPage.templates || [])[index];
+    if (!t) return;
+    const { defaults } = this._context();
+    const draft = {
+      id: `${Date.now()}-tpl`, type: t.type, amount: t.amount || 0, category: t.category,
+      account: t.account || defaults[t.type], note: t.note, label: t.name, date: DB._msToDate(Date.now())
+    };
+    this._store([draft, ...this.drafts()]);
+    document.getElementById('quick-templates')?.remove();
     this._renderList();
   },
 
