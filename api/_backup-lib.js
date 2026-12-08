@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 export const BUCKET = 'fb-templates';
-export const GFS = { daily: 7, weekly: 4, monthly: 12 };
+export const GFS = { daily: 7, weekly: 4, monthly: 12, manual: 5 };
 const PAGE = 1000;
 
 // ---------- GFS rules ----------
@@ -14,6 +14,7 @@ export function bangkokParts(now = new Date()) {
   const y = t.getUTCFullYear(), m = t.getUTCMonth(), d = t.getUTCDate();
   return {
     date: t.toISOString().slice(0, 10),
+    time: t.toISOString().slice(11, 16).replace(':', ''),
     isSunday: t.getUTCDay() === 0,
     isMonthEnd: d === new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
   };
@@ -26,9 +27,10 @@ export function tagsFor(parts) {
 
 // Adds a new backup to the list and drops tags beyond each limit (newest kept); files left without any tag are returned in `remove`
 export function planGfs(entries, entry, limits = GFS) {
-  const next = entries.filter(e => e.date !== entry.date).map(e => ({ ...e, tags: [...e.tags] }));
+  const next = entries.filter(e => e.file !== entry.file).map(e => ({ ...e, tags: [...e.tags] }));
   next.push({ ...entry, tags: [...entry.tags] });
-  next.sort((a, b) => b.date.localeCompare(a.date));
+  const key = e => e.created_at || e.date;
+  next.sort((a, b) => key(b).localeCompare(key(a)));
   for (const [tag, keep] of Object.entries(limits)) {
     next.filter(e => e.tags.includes(tag)).slice(keep).forEach(e => { e.tags = e.tags.filter(t => t !== tag); });
   }
@@ -125,19 +127,21 @@ export async function emailBackupFile(sb, path, email) {
 export async function runUserBackup(sb, uid, { SQL, FbBackup, now = new Date(), force = false, email = null }) {
   const parts = bangkokParts(now);
   const manifest = await readManifest(sb, uid);
-  const existing = manifest.find(e => e.date === parts.date);
+  const existing = manifest.find(e => e.date === parts.date && !e.manual);
   let entry = existing;
   let bytes = null;
 
   if (!existing || force) {
     const template = await downloadBytes(sb, `${uid}/template.bak`);
     bytes = await buildBak({ SQL, FbBackup, template, fetchRows: table => fetchRows(sb, uid, table) });
-    const file = `FastBudget_${parts.date}.bak`;
+    const file = force ? `FastBudget_${parts.date}_${parts.time}.bak` : `FastBudget_${parts.date}.bak`;
     const { error } = await sb.storage.from(BUCKET).upload(`${uid}/gfs/${file}`, Buffer.from(bytes), {
       contentType: 'application/octet-stream', upsert: true
     });
     if (error) throw new Error(`${file}: ${error.message}`);
-    entry = { file, date: parts.date, size: bytes.length, created_at: now.toISOString(), tags: tagsFor(parts), emailed: existing?.emailed || {} };
+    entry = force
+      ? { file, date: parts.date, size: bytes.length, created_at: now.toISOString(), tags: ['manual'], manual: true }
+      : { file, date: parts.date, size: bytes.length, created_at: now.toISOString(), tags: tagsFor(parts), emailed: existing?.emailed || {} };
   }
 
   const plan = planGfs(manifest, entry);
@@ -150,7 +154,7 @@ export async function runUserBackup(sb, uid, { SQL, FbBackup, now = new Date(), 
     for (const e of pending) {
       const labels = ['weekly', 'monthly'].filter(t => e.tags.includes(t) && !e.emailed?.[t]);
       try {
-        const attachment = e.date === entry.date && bytes ? bytes : await downloadBytes(sb, `${uid}/gfs/${e.file}`);
+        const attachment = e.file === entry.file && bytes ? bytes : await downloadBytes(sb, `${uid}/gfs/${e.file}`);
         await sendBackupEmail({ ...email, entry: e, labels, bytes: Buffer.from(attachment) });
         e.emailed = { ...e.emailed, ...Object.fromEntries(labels.map(t => [t, true])) };
         emailed.push(e.file);

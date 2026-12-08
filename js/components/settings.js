@@ -156,7 +156,7 @@ const SettingsPage = {
           <p class="font-bold text-lg text-slate-800">GFS automatic backup</p>
           <button id="gfs-run" onclick="SettingsPage.backupNow()" class="px-4 py-2 rounded-full text-xs font-bold tracking-widest text-white bg-slate-800 hover:bg-slate-900 shrink-0">BACKUP NOW</button>
         </div>
-        <p class="text-sm text-slate-500 mt-1 mb-3">สำรองข้อมูลทั้งหมดอัตโนมัติทุกคืนเวลา 23:30 · <b>Daily</b> เก็บ 7 ชุดล่าสุดที่สำรองสำเร็จ · <b>Weekly</b> (วันอาทิตย์) เก็บ 4 ชุด · <b>Monthly</b> (วันสิ้นเดือน) เก็บ 12 ชุด · ส่ง Weekly และ Monthly ไปที่อีเมล ${this.BACKUP_EMAIL} · ไฟล์เดียวเป็นได้หลายสถานะโดยไม่สำรองซ้ำ</p>
+        <p class="text-sm text-slate-500 mt-1 mb-3">สำรองข้อมูลทั้งหมดอัตโนมัติทุกคืนเวลา 23:30 · <b>Daily</b> เก็บ 7 ชุดล่าสุดที่สำรองสำเร็จ · <b>Weekly</b> (วันอาทิตย์) เก็บ 4 ชุด · <b>Monthly</b> (วันสิ้นเดือน) เก็บ 12 ชุด · ส่ง Weekly และ Monthly ไปที่อีเมล ${this.BACKUP_EMAIL} · ไฟล์เดียวเป็นได้หลายสถานะโดยไม่สำรองซ้ำ · <b>Manual</b> (ปุ่ม BACKUP NOW) เก็บ 5 ชุด</p>
         <div id="settings-gfs" class="divide-y divide-slate-100"><p class="text-sm text-slate-400 py-2">กำลังโหลดรายการ...</p></div>
       </div>
       <div class="bg-white rounded-3xl shadow-sm p-5">
@@ -197,7 +197,7 @@ const SettingsPage = {
   // ===== GFS backups (written nightly by /api/backup) =====
 
   BACKUP_EMAIL: 'kitifam.yt@gmail.com',
-  GFS_TAGS: { daily: ['Daily', 'bg-sky-50 text-sky-600'], weekly: ['Weekly', 'bg-violet-50 text-violet-600'], monthly: ['Monthly', 'bg-amber-50 text-amber-700'] },
+  GFS_TAGS: { daily: ['Daily', 'bg-sky-600 text-white', 'sun'], weekly: ['Weekly', 'bg-violet-600 text-white', 'calendar-days'], monthly: ['Monthly', 'bg-amber-500 text-white', 'calendar-range'], manual: ['Manual', 'bg-emerald-600 text-white', 'hand'] },
 
   async loadGfs() {
     const box = document.getElementById('settings-gfs');
@@ -205,16 +205,16 @@ const SettingsPage = {
     try {
       const uid = (await Auth.getOnlineSession())?.user?.id;
       if (!uid || !window.sb) { box.innerHTML = '<p class="text-sm text-slate-400 py-2">ต้องเข้าสู่ระบบก่อน</p>'; return; }
-      const { data } = await window.sb.storage.from(FbSync.BUCKET).download(`${uid}/gfs/index.json`);
+      const data = await this._fresh(`${uid}/gfs/index.json`).catch(() => null);
       const entries = data ? JSON.parse(await data.text()) : [];
       this._gfs = entries.map(e => ({ ...e, path: `${uid}/gfs/${e.file}` }));
       box.innerHTML = entries.length ? this._gfs.map((e, i) => `
         <div class="flex items-center gap-3 py-3">
           <i data-lucide="database-backup" class="w-6 h-6 text-slate-500 shrink-0"></i>
           <span class="flex-1 min-w-0">
-            <span class="block text-sm text-slate-800">${new Date(e.date + 'T00:00:00').toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+            <span class="block text-sm text-slate-800">${new Date(e.date + 'T00:00:00').toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${e.created_at ? ` · ${new Date(e.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.` : ''}
               <span class="text-xs text-slate-400">· ${((e.size || 0) / 1048576).toFixed(1)} MB</span></span>
-            <span class="flex flex-wrap gap-1 mt-1">${e.tags.map(t => `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${this.GFS_TAGS[t][1]}">${this.GFS_TAGS[t][0]}${(t === 'weekly' || t === 'monthly') && e.emailed?.[t] ? ' ✉' : ''}</span>`).join('')}</span>
+            <span class="flex flex-wrap gap-1 mt-1">${e.tags.map(t => `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${this.GFS_TAGS[t][1]}"><i data-lucide="${this.GFS_TAGS[t][2]}" class="w-3 h-3"></i>${this.GFS_TAGS[t][0]}${(t === 'weekly' || t === 'monthly') && e.emailed?.[t] ? ' ✉' : ''}</span>`).join('')}</span>
           </span>
           <button onclick="SettingsPage.downloadGfs(${i})" aria-label="Download" title="Download" class="p-2 rounded-full text-blue-600 hover:bg-blue-50 shrink-0"><i data-lucide="download" class="w-4 h-4"></i></button>
           <button onclick="SettingsPage.restoreGfs(${i})" aria-label="Restore (กู้คืนทับข้อมูลออนไลน์)" title="Restore (กู้คืนทับข้อมูลออนไลน์)" class="p-2 rounded-full text-amber-600 hover:bg-amber-50 shrink-0"><i data-lucide="history" class="w-4 h-4"></i></button>
@@ -248,10 +248,17 @@ const SettingsPage = {
     }
   },
 
-  async _pathBytes(path) {
-    const { data, error } = await window.sb.storage.from(FbSync.BUCKET).download(path);
+  // GFS files are rewritten under the same name; a plain download can come from the browser cache (stale list after BACKUP NOW)
+  async _fresh(path) {
+    const { data, error } = await window.sb.storage.from(FbSync.BUCKET).createSignedUrl(path, 60);
     if (error) throw error;
-    return new Uint8Array(await data.arrayBuffer());
+    const res = await fetch(data.signedUrl, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+    return res.blob();
+  },
+
+  async _pathBytes(path) {
+    return new Uint8Array(await (await this._fresh(path)).arrayBuffer());
   },
 
   async downloadGfs(i) {
