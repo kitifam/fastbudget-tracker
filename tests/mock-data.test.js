@@ -42,5 +42,41 @@ for (const today of [new Date(2026, 11, 1), new Date(2027, 2, 31)]) {
   const again = MockData.build(SQL, FbBackup, today);
   assert.deepEqual(again.exec('SELECT * FROM income_or_expense'), db.exec('SELECT * FROM income_or_expense'), 'repeatable');
 }
+for (const profile of MockData.profiles) {
+  for (const today of [new Date(2026, 11, 1), new Date(2027, 2, 31)]) {
+    const db = MockData.build(SQL, FbBackup, today, profile);
+    const rows = sql => db.exec(sql)[0]?.values ?? [];
+    const accounts = new Set([...rows('SELECT name FROM account'), ...rows('SELECT name FROM credit_cards')].map(r => r[0]));
+    const categories = new Set(rows('SELECT name FROM categories_table').map(r => r[0]));
+    const known = new Set(['Transfer between accounts', 'CCARD_Manual_Bill']);
+
+    const templates = rows('SELECT name, category, account FROM recurrent_income_or_expense');
+    assert.ok(templates.length >= 8, `${profile} templates`);
+    templates.forEach(([name, category, account]) => {
+      assert.ok(categories.has(category), `${profile} template ${name}: category ${category}`);
+      assert.ok(accounts.has(account), `${profile} template ${name}: account ${account}`);
+    });
+    rows('SELECT category, account FROM income_or_expense').forEach(([category, account]) => {
+      assert.ok(known.has(category) || categories.has(category), `${profile} category ${category}`);
+      assert.ok(accounts.has(account), `${profile} account ${account}`);
+    });
+    rows('SELECT category, account FROM scheduled_transaction').forEach(([category, account]) => {
+      assert.ok(known.has(category) || categories.has(category), `${profile} scheduled ${category}`);
+      assert.ok(accounts.has(account), `${profile} scheduled ${account}`);
+    });
+    MockData.bills(today, profile).forEach(b => {
+      assert.ok(categories.has(b.category), `${profile} bill category ${b.category}`);
+      assert.ok(accounts.has(b.account), `${profile} bill account ${b.account}`);
+    });
+    assert.ok(rows('SELECT COUNT(*) FROM income_or_expense')[0][0] > 500, `${profile} history`);
+    assert.ok(rows('SELECT MAX(date) FROM income_or_expense')[0][0] < today.getTime() + 86400000, `${profile} nothing in the future`);
+    assert.ok(rows('SELECT COUNT(*) FROM budget')[0][0] >= 3, `${profile} budgets`);
+  }
+}
+const student = MockData.build(SQL, FbBackup, new Date(2026, 11, 1), 'student');
+assert.equal(student.exec("SELECT ROUND(value, 2) FROM account WHERE name = 'Wallet'")[0].values[0][0], 1250.5);
+assert.ok(student.exec("SELECT name FROM recurrent_income_or_expense WHERE name = 'ข้าวกลางวัน'")[0], 'student templates');
+assert.ok(MockData.build(SQL, FbBackup, new Date(2026, 11, 1), 'family').exec("SELECT name FROM recurrent_income_or_expense WHERE name = 'ค่าไฟ'")[0], 'family templates');
+
 assert.ok(MockData.bills(new Date(2026, 11, 1)).some(b => b.direction === 'income'));
 console.log('mock-data ok');

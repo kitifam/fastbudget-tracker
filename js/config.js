@@ -10,7 +10,7 @@
 // ================================================================
 window.AppConfig = {
   name: 'FastBudget Online',
-  version: 'v2.14',
+  version: 'v2.15',
   get fullName() { return `${this.name} ${this.version}`; },
 };
 
@@ -79,6 +79,71 @@ window.getBrandColor = function(name, userColor, type = null, fallback = '#64748
   return window.BrandColors.resolve(name, userColor, type, fallback);
 };
 
+// Display preferences live in localStorage for speed and are copied to Supabase (table user_pref) so every device of
+// the account shows the same layout. A change that could not be uploaded stays marked dirty and wins on the next pull.
+window.PrefSync = {
+  STORES: { p: 'fb_prefs', a: 'expense_account_prefs' },
+  DIRTY: 'fb_pref_dirty',
+  DEMO_EMAIL: 'fastbudget.demo@example.com',   // the shared demo account never syncs; keep in step with dashboard.html
+
+  _read(key) {
+    try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch { return {}; }
+  },
+
+  async _session() {
+    const session = (await window.sb?.auth.getSession())?.data?.session;
+    return session && session.user.email !== this.DEMO_EMAIL ? session : null;
+  },
+
+  _mark(name, dirty) {
+    const all = this._read(this.DIRTY);
+    if (dirty) all[name] = true; else delete all[name];
+    localStorage.setItem(this.DIRTY, JSON.stringify(all));
+  },
+
+  _local(name) {
+    return this._read(this.STORES[name[0]])[name.slice(2)];
+  },
+
+  async push(name) {
+    this._mark(name, true);
+    try {
+      if (!(await this._session())) return;
+      const { error } = await window.sb.from('user_pref').upsert({ name, value: this._local(name), updated_at: new Date().toISOString() }, { onConflict: 'user_id,name' });
+      if (!error) this._mark(name, false);
+    } catch { /* stays dirty, retried by the next pull */ }
+  },
+
+  // Returns true when this device's values changed
+  async pull() {
+    try {
+      if (!(await this._session())) return false;
+      const { data, error } = await window.sb.from('user_pref').select('name,value');
+      if (error) throw error;
+      const dirty = this._read(this.DIRTY);
+      const remote = new Map(data.map(r => [r.name, r.value]));
+      const stores = Object.fromEntries(Object.entries(this.STORES).map(([k, key]) => [k, this._read(key)]));
+      let changed = false;
+      remote.forEach((value, name) => {
+        const store = stores[name[0]];
+        if (!store || dirty[name] || JSON.stringify(store[name.slice(2)]) === JSON.stringify(value)) return;
+        store[name.slice(2)] = value;
+        changed = true;
+      });
+      Object.entries(this.STORES).forEach(([k, key]) => localStorage.setItem(key, JSON.stringify(stores[k])));
+      const upload = [];
+      Object.entries(stores).forEach(([k, store]) => Object.keys(store).forEach(n => {
+        if (!remote.has(`${k}:${n}`) || dirty[`${k}:${n}`]) upload.push(`${k}:${n}`);
+      }));
+      await Promise.all(upload.map(name => this.push(name)));
+      return changed;
+    } catch (err) {
+      console.error('Preference sync:', err.message);
+      return false;
+    }
+  }
+};
+
 window.AccountPrefs = {
   getAll() {
     try {
@@ -94,6 +159,7 @@ window.AccountPrefs = {
     const all = this.getAll();
     all[id] = { ...this.get(id), ...prefs };
     localStorage.setItem('expense_account_prefs', JSON.stringify(all));
+    PrefSync.push(`a:${id}`);
   }
 };
 

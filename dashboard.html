@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
-  <title>FastBudget Online v2.14</title>
+  <title>FastBudget Online v2.15</title>
 
   <!-- TailwindCSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -208,7 +208,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
-  <script src="js/config.js?v=36"></script>
+  <script src="js/config.js?v=38"></script>
   <script src="js/bank-brands.js?v=2"></script>
   <script>
     if (window.AppConfig) {
@@ -238,7 +238,7 @@
   <script src="js/components/bills.js?v=14"></script>
   <script src="js/components/notify.js?v=1"></script>
   <script src="js/components/budgets.js?v=6"></script>
-  <script src="js/components/preferences.js?v=9"></script>
+  <script src="js/components/preferences.js?v=10"></script>
   <script src="js/components/summary.js?v=9"></script>
   <script src="js/components/reports.js?v=6"></script>
   <script src="js/components/forecast.js?v=1"></script>
@@ -282,8 +282,9 @@
       showPickerStatus('กำลังเชื่อมต่อข้อมูลออนไลน์...');
       try {
         const SQL = await getSqlJs();
+        // the shared demo account is refilled when its data is not the role chosen here
+        if (await isDemoSession() && (await FbSync.getMeta())?.source_file !== demoSource()) return seedDemo();
         const result = await FbSync.load(SQL, showPickerStatus);
-        if (!result && await isDemoSession()) return seedDemo();
         if (!result) {
           onlineState = 'empty';
           window.sqliteDB = null;
@@ -295,6 +296,7 @@
         window.sqliteDB = result.db;
         window.sqliteTemplateBytes = result.template;
         window.sqlDbFileName = result.meta.source_file || 'Online';
+        await PrefSync.pull();
         onlineState = 'ready';
         hideDbPicker();
         await initApp();
@@ -673,7 +675,7 @@
     // Dev mode only: swaps in the made-up data of js/mock-data.js until the page is reloaded
     function addMockButton(origDB) {
       const script = document.createElement('script');
-      script.src = 'js/mock-data.js?v=2';
+      script.src = 'js/mock-data.js?v=3';
       script.onload = () => {
         const button = document.createElement('button');
         button.id = 'mock-data-button';
@@ -712,6 +714,15 @@
     // ===================================================
     const DEMO_EMAIL = 'fastbudget.demo@example.com';   // keep in step with api/_demo.js
 
+    const DEMO_ROLES = [['student', 'นักเรียน'], ['family', 'ครอบครัว']];   // the first is the default
+
+    function demoRole() {
+      const saved = localStorage.getItem('fb_demo_role');
+      return DEMO_ROLES.some(([key]) => key === saved) ? saved : DEMO_ROLES[0][0];
+    }
+
+    const demoSource = () => `DEMO-${demoRole()}`;
+
     async function isDemoSession() {
       return (await Auth.getOnlineSession())?.user?.email === DEMO_EMAIL;
     }
@@ -743,10 +754,11 @@
       showPickerStatus('กำลังเตรียมข้อมูลตัวอย่าง...');
       try {
         const SQL = await getSqlJs();
-        if (!window.MockData) await loadScriptOnce('js/mock-data.js?v=2');
-        await FbSync.importBak(SQL, MockData.build(SQL, FbBackup).export(), 'DEMO', showPickerStatus);
+        if (!window.MockData) await loadScriptOnce('js/mock-data.js?v=3');
+        const role = demoRole();
+        await FbSync.importBak(SQL, MockData.build(SQL, FbBackup, new Date(), role).export(), demoSource(), showPickerStatus);
         await window.sb.from('bill_reminder').delete().gt('id', 0);
-        const bills = MockData.bills().map(({ id, ...bill }) => bill);
+        const bills = MockData.bills(new Date(), role).map(({ id, ...bill }) => bill);
         const { error } = await window.sb.from('bill_reminder').insert(bills);
         if (error) console.error('Demo bills:', error.message);
         // import keeps a copy of the previous data; the demo has no use for them
@@ -767,18 +779,30 @@
       await seedDemo();
     }
 
+    async function switchDemoRole(role) {
+      if (role === demoRole()) return;
+      localStorage.setItem('fb_demo_role', role);
+      showDemoBadge(await Auth.getOnlineSession());
+      await seedDemo();
+    }
+
     async function showDemoBadge(session) {
       document.getElementById('demo-badge')?.remove();
       if (session?.user?.email !== DEMO_EMAIL) return;
+      const current = demoRole();
+      const roles = DEMO_ROLES.map(([key, label]) =>
+        `<button onclick="switchDemoRole('${key}')" class="px-3 py-1 rounded-full ${key === current ? 'bg-white text-amber-600' : 'bg-white/25'}">${label}</button>`).join('');
       document.body.insertAdjacentHTML('beforeend', `
-        <div id="demo-badge" class="fixed bottom-4 left-4 z-[90] flex items-center gap-2 pl-4 pr-1 py-1 rounded-full bg-amber-500 text-white text-sm font-bold shadow-lg">
-          <span>โหมดสาธิต (ข้อมูลตัวอย่าง)</span>
+        <div id="demo-badge" class="fixed bottom-4 left-4 lg:left-[16rem] z-[90] flex items-center gap-1 pl-4 pr-1 py-1 rounded-full bg-amber-500 text-white text-sm font-bold shadow-lg">
+          <span class="mr-1">สาธิต</span>${roles}
           <button onclick="resetDemo()" class="px-3 py-1 rounded-full bg-white/25">รีเซ็ต</button>
         </div>`);
     }
 
     (async () => {
-      if (new URLSearchParams(location.search).has('demo') && window.sb) {
+      const demoParam = new URLSearchParams(location.search).get('demo');
+      if (DEMO_ROLES.some(([key]) => key === demoParam)) localStorage.setItem('fb_demo_role', demoParam);
+      if (demoParam !== null && window.sb) {
         setPickerMode(true);   // no Google button while the demo account signs in
         showPickerStatus('กำลังเข้าโหมดสาธิต...');
         try {

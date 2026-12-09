@@ -16,6 +16,7 @@ window.Prefs = {
     const all = this._all();
     all[name] = value;
     localStorage.setItem(this._key, JSON.stringify(all));
+    PrefSync.push(`p:${name}`);
   }
 };
 
