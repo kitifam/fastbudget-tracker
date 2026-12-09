@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
-  <title>FastBudget Online v2.15</title>
+  <title>FastBudget Online v2.16</title>
 
   <!-- TailwindCSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -208,7 +208,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
-  <script src="js/config.js?v=38"></script>
+  <script src="js/config.js?v=39"></script>
   <script src="js/bank-brands.js?v=2"></script>
   <script>
     if (window.AppConfig) {
@@ -731,7 +731,7 @@
       const current = await Auth.getOnlineSession();
       if (current?.user?.email === DEMO_EMAIL) return;
       if (current) await Auth.signOut();
-      const res = await fetch('/api/demo');
+      const res = await fetch(`${apiBase()}/api/demo`);
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
       const { error } = await window.sb.auth.setSession({ access_token: body.access_token, refresh_token: body.refresh_token });
