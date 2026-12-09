@@ -903,7 +903,7 @@ const DB = {
     // A payment is stored as a pair of rows (see fb_save_transfer); the card's side is the income row (i_e = 1).
     // The app's automatic "Monthly credit card bill" (CCARD_Monthly_Bill) is posted on the payment day whether or not the card was paid, so it does not count.
     return this._query(`SELECT date FROM income_or_expense WHERE account = ? AND i_e = 1 AND category IN ('CCARD_Manual_Bill', 'Transfer between accounts') AND date >= ?`,
-      [cardName, this.toEntryMs(sinceDate)])
+      [cardName, this._dateToStartMs(sinceDate)])
       .map(r => this._msToDate(r.date));
   },
 

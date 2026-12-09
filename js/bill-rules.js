@@ -1,6 +1,6 @@
 // Pure date rules for bill reminders (shared by the Bills page and, later, the push cron). Dates are 'YYYY-MM-DD' strings.
 const BillRules = {
-  PAID_GRACE_DAYS: 2,    // a transfer to the card this many days before the due date already counts for it
+  PAID_GRACE_DAYS: 3,    // a transfer to the card this many days before the due date already counts for it
   OVERDUE_CARD_DAYS: 5,  // an unpaid card stays "overdue" this long after its payment day
 
   _days(s) {
