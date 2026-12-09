@@ -78,6 +78,7 @@ const SettingsPage = {
   async _renderMain() {
     const session = await Auth.getOnlineSession();
     const email = session?.user?.email || '-';
+    const demo = await isDemoSession();
     const meta = window.onlineMeta || {};
     const backupSub = window.sqliteDB
       ? `ข้อมูลออนไลน์จาก ${this.esc(meta.source_file || '-')} · Import / Export ไฟล์ .bak`
@@ -90,6 +91,9 @@ const SettingsPage = {
           <button onclick="toggleAuth()" class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200">
             <i data-lucide="log-out" class="w-4 h-4"></i> ออกจากระบบ</button>
         </div>`)}
+      ${demo ? this._group('Demo', DEMO_ROLES.map(([key, label, icon]) =>
+        this._row(icon, label, key === demoRole() ? 'ชุดข้อมูลที่ใช้อยู่' : 'สลับชุดข้อมูลและ template', `switchDemoRole('${key}')`)).join('') +
+        this._row('rotate-ccw', 'รีเซ็ตข้อมูลตัวอย่าง', 'คืนข้อมูลเป็นค่าเริ่มต้นของชุดนี้', 'resetDemo()')) : ''}
       ${this._group('General settings',
         this._row('cloud-upload', 'Backup', backupSub, "SettingsPage.go('backup')") +
         (session ? this._row('bell-ring', 'Bill notifications', 'แจ้งเตือนบิลและบัตรเครดิตที่ใกล้ครบกำหนดบนเครื่องนี้', "SettingsPage.go('notify')") : '') +

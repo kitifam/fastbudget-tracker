@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
-  <title>FastBudget Online v2.16</title>
+  <title>FastBudget Online v2.17</title>
 
   <!-- TailwindCSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -65,9 +65,15 @@
   <!-- ========== MOBILE HEADER ========== -->
   <header
     class="lg:hidden fixed top-0 left-0 right-0 bg-white border-b border-slate-200 z-30 px-4 py-3 flex items-center justify-between">
-    <button onclick="toggleSidebar()" class="p-2 hover:bg-slate-100 rounded-lg transition-colors">
-      <i data-lucide="menu" class="w-5 h-5 text-slate-600"></i>
-    </button>
+    <div class="flex items-center gap-1">
+      <button onclick="toggleSidebar()" class="p-2 hover:bg-slate-100 rounded-lg transition-colors">
+        <i data-lucide="menu" class="w-5 h-5 text-slate-600"></i>
+      </button>
+      <button id="demo-chip" onclick="SettingsPage.view = 'main'; navigate('settings')" title="โหมดสาธิต" aria-label="โหมดสาธิต"
+        class="hidden w-7 h-7 rounded-full bg-amber-500 text-white items-center justify-center">
+        <i data-lucide="flask-conical" class="w-4 h-4"></i>
+      </button>
+    </div>
     <h1 id="mobile-page-title" class="font-semibold text-slate-800">FastBudget</h1>
     <div class="flex items-center gap-1">
       <div id="mobile-tx-period" class="hidden"></div>
@@ -208,7 +214,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
-  <script src="js/config.js?v=39"></script>
+  <script src="js/config.js?v=40"></script>
   <script src="js/bank-brands.js?v=2"></script>
   <script>
     if (window.AppConfig) {
@@ -242,7 +248,7 @@
   <script src="js/components/summary.js?v=9"></script>
   <script src="js/components/reports.js?v=6"></script>
   <script src="js/components/forecast.js?v=1"></script>
-  <script src="js/components/settings.js?v=18"></script>
+  <script src="js/components/settings.js?v=19"></script>
 
   <script>
     // ===================================================
@@ -714,7 +720,7 @@
     // ===================================================
     const DEMO_EMAIL = 'fastbudget.demo@example.com';   // keep in step with api/_demo.js
 
-    const DEMO_ROLES = [['student', 'นักเรียน'], ['family', 'ครอบครัว']];   // the first is the default
+    const DEMO_ROLES = [['student', 'นักเรียน', 'graduation-cap'], ['family', 'ครอบครัว', 'users']];   // the first is the default
 
     function demoRole() {
       const saved = localStorage.getItem('fb_demo_role');
@@ -786,17 +792,24 @@
       await seedDemo();
     }
 
-    async function showDemoBadge(session) {
-      document.getElementById('demo-badge')?.remove();
-      if (session?.user?.email !== DEMO_EMAIL) return;
-      const current = demoRole();
-      const roles = DEMO_ROLES.map(([key, label]) =>
-        `<button onclick="switchDemoRole('${key}')" class="px-3 py-1 rounded-full ${key === current ? 'bg-white text-amber-600' : 'bg-white/25'}">${label}</button>`).join('');
-      document.body.insertAdjacentHTML('beforeend', `
-        <div id="demo-badge" class="fixed bottom-4 left-4 lg:left-[16rem] z-[90] flex items-center gap-1 pl-4 pr-1 py-1 rounded-full bg-amber-500 text-white text-sm font-bold shadow-lg">
-          <span class="mr-1">สาธิต</span>${roles}
-          <button onclick="resetDemo()" class="px-3 py-1 rounded-full bg-white/25">รีเซ็ต</button>
-        </div>`);
+    // Demo look: the logo, name and version of the sidebar follow the chosen role, and a flask chip sits beside the menu button
+    function showDemoBadge(session) {
+      const demo = session?.user?.email === DEMO_EMAIL;
+      const [, label, icon] = DEMO_ROLES.find(([key]) => key === demoRole());
+      const logo = document.querySelector('#sidebar button[onclick="installPwa()"]');
+      logo.dataset.original ??= logo.innerHTML;
+      logo.innerHTML = demo
+        ? `<span class="w-full h-full flex items-center justify-center bg-amber-500 text-white"><i data-lucide="${icon}" class="w-5 h-5"></i></span>`
+        : logo.dataset.original;
+      document.querySelectorAll('[data-app-fullname]').forEach(el => {
+        el.textContent = demo ? `FastBudget ${AppConfig.version} (${demoRole() === 'student' ? 'Student' : 'Family'} Demo)` : AppConfig.fullName;
+      });
+      const chip = document.getElementById('demo-chip');
+      chip.classList.toggle('hidden', !demo);
+      chip.classList.toggle('flex', demo);
+      chip.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4"></i>`;
+      chip.title = chip.ariaLabel = `โหมดสาธิต: ${label}`;
+      if (window.lucide) lucide.createIcons();
     }
 
     (async () => {
