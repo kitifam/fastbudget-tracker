@@ -48,13 +48,43 @@ const ReportsPage = {
     _getLabel() {
         const d = new Date(this.selectedDate);
         if (this.viewMode === 'yearly') return d.getFullYear().toString();
-        return d.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
+        return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
     },
 
     /**
      * Render the reports page HTML
      */
+    // Same filters as the page toolbar, compact, in the fixed top bar of small screens
+    _renderTopBar() {
+        const slot = document.getElementById('mobile-report-tools');
+        if (!slot) return;
+        const d = new Date(this.selectedDate);
+        const label = this._getLabel();
+        const mode = (key, short, title) => `<button onclick="ReportsPage.setViewMode('${key}')" title="${title}" aria-label="${title}" aria-pressed="${this.viewMode === key}"
+            class="min-w-[28px] px-1.5 sm:px-3 py-1 rounded-full text-[11px] font-black ${this.viewMode === key ? 'bg-white text-blue-600 shadow' : 'text-slate-500'}"><span class="hidden sm:inline">${title}</span><span class="sm:hidden">${short}</span></button>`;
+        const step = (offset, icon, title) => `<button onclick="ReportsPage.changePeriod(${offset})" aria-label="${title}"
+            class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-sm active:scale-90 transition-transform"><i data-lucide="${icon}" class="w-4 h-4"></i></button>`;
+        slot.innerHTML = `<div class="flex items-center gap-1 sm:gap-2">
+            <div class="flex p-0.5 rounded-full bg-slate-100 border border-slate-200">${mode('monthly', 'M', 'Month')}${mode('yearly', 'Y', 'Year')}</div>
+            <div class="flex items-center gap-0.5">${step(-1, 'chevron-left', 'Previous period')}
+              <span class="text-[11px] font-black text-slate-700 min-w-[46px] text-center whitespace-nowrap">${label}</span>${step(1, 'chevron-right', 'Next period')}</div>
+            ${this._transferButton('w-8 h-8 md:w-auto md:px-3 justify-center whitespace-nowrap', 'hidden md:inline')}
+          </div>`;
+        if (window.lucide) lucide.createIcons();
+    },
+
+    _transferButton(size, textClass) {
+        const on = this.showTransfers;
+        const title = on ? 'Show transfers' : 'Hide transfers';
+        return `<button onclick="ReportsPage.toggleTransfers()" data-report-transfer="${size}|${textClass}" title="${title}" aria-label="${title}" aria-pressed="${on}"
+            class="${size} ${on ? 'bg-blue-500 text-white border-blue-500' : 'bg-white text-slate-500 border-slate-200'} border rounded-xl text-xs font-bold hover:shadow-md transition-all flex items-center gap-2">
+            <i data-lucide="${on ? 'eye' : 'eye-off'}" class="w-4 h-4"></i>
+            <span class="${textClass}">${title}</span>
+        </button>`;
+    },
+
     render() {
+        this._renderTopBar();
         return `
             <div class="space-y-6 animate-fade-in">
                 <!-- Header with Date Filter -->
@@ -70,14 +100,14 @@ const ReportsPage = {
                     </div>
                     
                     <!-- Filter Toolbar -->
-                    <div class="flex flex-wrap items-center justify-end gap-3">
+                    <div class="hidden lg:flex flex-wrap items-center justify-end gap-3">
                         <!-- View Mode Toggle -->
                         <div class="flex bg-slate-100 p-1 rounded-full border border-slate-200 shadow-inner">
                             <button onclick="ReportsPage.setViewMode('monthly')" class="px-4 py-1.5 rounded-full text-xs font-bold transition-all ${this.viewMode === 'monthly' ? 'bg-white text-blue-600 shadow-md' : 'text-slate-500'}">
-                                รายเดือน
+                                Monthly
                             </button>
                             <button onclick="ReportsPage.setViewMode('yearly')" class="px-4 py-1.5 rounded-full text-xs font-bold transition-all ${this.viewMode === 'yearly' ? 'bg-white text-blue-600 shadow-md' : 'text-slate-500'}">
-                                รายปี
+                                Yearly
                             </button>
                         </div>
 
@@ -93,12 +123,7 @@ const ReportsPage = {
                         </div>
 
                         <!-- Visibility Toggle -->
-                        <button onclick="ReportsPage.toggleTransfers()" 
-                            id="report-transfer-toggle"
-                            class="px-4 py-2 ${this.showTransfers ? 'bg-blue-500 text-white shadow-blue-100' : 'bg-white text-slate-500'} border border-slate-200 rounded-xl text-xs font-bold hover:shadow-md transition-all flex items-center gap-2">
-                            <i data-lucide="${this.showTransfers ? 'eye' : 'eye-off'}" class="w-3.5 h-3.5"></i>
-                            <span class="hidden sm:inline">${this.showTransfers ? 'แสดงโอน' : 'ซ่อนโอน'}</span>
-                        </button>
+                        ${this._transferButton('px-4 py-2', '')}
                     </div>
                 </div>
 
@@ -289,19 +314,10 @@ const ReportsPage = {
      */
     toggleTransfers() {
         this.showTransfers = !this.showTransfers;
-        const btn = document.getElementById('report-transfer-toggle');
-        if (btn) {
-            if (this.showTransfers) {
-                btn.innerHTML = '<i data-lucide="eye" class="w-3.5 h-3.5"></i> แสดงรายการโอน';
-                btn.classList.add('bg-blue-500', 'text-white', 'border-blue-500');
-                btn.classList.remove('bg-white', 'text-slate-600', 'border-slate-200');
-            } else {
-                btn.innerHTML = '<i data-lucide="eye-off" class="w-3.5 h-3.5"></i> ซ่อนรายการโอน';
-                btn.classList.remove('bg-blue-500', 'text-white', 'border-blue-500');
-                btn.classList.add('bg-white', 'text-slate-600', 'border-slate-200');
-            }
-            if (typeof lucide !== 'undefined') lucide.createIcons();
-        }
+        document.querySelectorAll('[data-report-transfer]').forEach(btn => {
+            btn.outerHTML = this._transferButton(...btn.dataset.reportTransfer.split('|'));
+        });
+        if (window.lucide) lucide.createIcons();
         this.loadData();
     },
 
@@ -374,7 +390,7 @@ const ReportsPage = {
 
             this.currentData = {
                 transactions: txWithAccType,
-                filteredTransactions: REPORTS_TX_RULES.filterFinancial(txWithAccType),
+                filteredTransactions: REPORTS_TX_RULES.filterVisible(txWithAccType, this.showTransfers),
                 accounts: accounts || [],
                 categories: categories || []
             };
@@ -595,7 +611,7 @@ const ReportsPage = {
                     if (activeElements.length > 0) {
                         const index = activeElements[0].index;
                         const label = chart.data.labels[index];
-                        const filtered = this.currentData.transactions.filter(t => 
+                        const filtered = this.currentData.filteredTransactions.filter(t => 
                             (t.categories?.name || 'ไม่ระบุหมวดหมู่') === label && 
                             (t.type || '').toLowerCase() === 'expense'
                         );
@@ -709,7 +725,7 @@ const ReportsPage = {
                         const type = chart.data.datasets[datasetIndex].label === 'รายรับ' ? 'income' : 'expense';
                         
                         // กรองตามเดือนและปี
-                        const filtered = this.currentData.transactions.filter(t => {
+                        const filtered = this.currentData.filteredTransactions.filter(t => {
                             const date = new Date(t.date);
                             const monthLabel = date.toLocaleDateString('th-TH', { month: 'short', year: '2-digit' });
                             return monthLabel === label && (t.type || '').toLowerCase() === type;
@@ -1121,7 +1137,7 @@ const ReportsPage = {
                             displayDateLabel = new Date(this.selectedDate.getFullYear(), monthIndex, 1).toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
                         }
 
-                        const filtered = this.currentData.transactions.filter(t => {
+                        const filtered = this.currentData.filteredTransactions.filter(t => {
                             const date = new Date(t.date);
                             if (this.viewMode === 'yearly') {
                                 const monthIndex = TH_MONTHS.indexOf(dateLabel);
@@ -1268,7 +1284,7 @@ const ReportsPage = {
                             displayDateLabel = new Date(this.selectedDate.getFullYear(), monthIndex, 1).toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
                         }
 
-                        const filtered = this.currentData.transactions.filter(t => {
+                        const filtered = this.currentData.filteredTransactions.filter(t => {
                             const d = new Date(t.date);
                             if (this.viewMode === 'yearly') {
                                 const monthIndex = TH_MONTHS.indexOf(dateLabel);

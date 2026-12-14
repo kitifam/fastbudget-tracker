@@ -229,11 +229,15 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   // The mobile header's < > buttons call this, so the period can change while scrolled down
   useEffect(() => {
     window.OverviewPage.changePeriod = changePeriod;
-    return () => { window.OverviewPage.changePeriod = null; };
+    window.OverviewPage.setViewMode = setViewMode;
+    return () => { window.OverviewPage.changePeriod = null; window.OverviewPage.setViewMode = null; };
   });
   useEffect(() => {
+    document.querySelectorAll('[data-view-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.viewMode === viewMode));
+  }, [viewMode]);
+  useEffect(() => {
     const el = document.getElementById('mobile-period-label');
-    if (el) el.textContent = label;
+    if (el) el.textContent = label.replace(/, \d{4}$/, '');   // weekly range: no year, the top bar is narrow
   }, [label]);
 
   const handleResetFilters = () => {
@@ -343,6 +347,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     const topCategories = allocationData.filter(d => d.name !== 'Others').map(d => d.name);
 
     return dateFilteredData.filter(t => {
+      if (currentMetric !== 'Net' && t.type !== currentMetric.toLowerCase()) return false;
       const cat = (t.categories && t.categories.name) ? t.categories.name : 'อื่นๆ';
 
       if (drillDown.category) {
@@ -359,7 +364,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       if (drillDown.account && accName !== drillDown.account) return false;
       return true;
     });
-  }, [dateFilteredData, drillDown, allocationData]);
+  }, [dateFilteredData, drillDown, allocationData, currentMetric]);
 
   const sortRows = useCallback(rows => {
     let sortableData = [...rows];
@@ -493,7 +498,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   const weightCfg = window.OverviewCfg.cfg('accweight');
 
   const typeOf = cfg => cfg.type !== 'follow' ? cfg.type : currentMetric === 'Net' ? 'expense' : currentMetric.toLowerCase();
-  const typeName = cfg => cfg.type === 'follow' ? currentMetric : cfg.type === 'income' ? 'Income' : 'Expense';
+  const sideName = cfg => typeOf(cfg) === 'income' ? 'Income' : 'Expense';
   const categoryOf = (t, group) => {
     const parent = group === 'parent' && allCategories?.find(c => c.id === t.categories?.parent_id);
     return parent || t.categories;
@@ -882,8 +887,15 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   const summaryCfg = window.OverviewCfg.cfg('summary');
   const accountsCfg = window.OverviewCfg.cfg('accounts');
   const budgetsCfg = window.OverviewCfg.cfg('budgets');
-  const chartMode = window.OverviewCfg.cfg('last7').show;
+  // The Income / Expense buttons also drive this chart; on Net it shows what the card's own menu says
+  const chartMode = currentMetric === 'Net' ? window.OverviewCfg.cfg('last7').show : currentMetric.toLowerCase();
 
+  // Chip beside a card heading: shown whenever the card holds only one side
+  const metricChip = name => name === 'Net' ? null : (
+    <span className={`inline-block ml-2 px-2 py-0.5 rounded-full text-[11px] font-bold normal-case tracking-normal whitespace-nowrap ${name === 'Income' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+      {name === 'Income' ? '↙' : '↗'} {name}
+    </span>
+  );
   // Summary and Budgets follow the selected period: anchored at its end, capped at today
   const [ay, am, ad] = anchorStr.split('-').map(Number);
   const anchorDate = new Date(ay, am - 1, ad);
@@ -955,7 +967,9 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   };
 
   const chartSpan = viewMode === 'yearly' ? 'Last 6 Months' : viewMode === 'monthly' ? `Last ${chartBars.length} Weeks` : 'Last 7 days';
-  const chartTitle = { expense: 'Expenses', income: 'Income', both: 'Income and expenses' }[chartMode] + ' - ' + chartSpan;
+  const chartTitle = chartMode === 'both'
+    ? `Income and expenses - ${chartSpan}`
+    : <>{chartSpan}{metricChip(chartMode === 'income' ? 'Income' : 'Expense')}</>;
 
   return (
     <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-[1400px] mx-auto p-2 sm:p-4 rounded-3xl min-h-[600px]" style={{ background: 'linear-gradient(180deg, #2196f3 0px, #64b5f6 160px, #e3f2fd 380px, #f8fafc 560px)' }}>
@@ -975,38 +989,68 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       {/* HEADER SECTION */}
       <div className="bg-white p-4 md:p-6 rounded-3xl shadow-sm border border-purple-100 flex flex-col gap-4 md:gap-6 lg:col-span-2">
         <div className="flex items-center justify-between w-full">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 md:p-3 bg-purple-600 text-white rounded-2xl shadow-lg flex-shrink-0">
+          <div className="flex items-center gap-2 md:gap-3 min-w-0">
+            <div className="p-2 md:p-3 bg-purple-600 text-white rounded-2xl shadow-lg flex-shrink-0">
               <i data-lucide="layout-dashboard" className="w-5 h-5 md:w-6 md:h-6"></i>
             </div>
             <div className="min-w-0">
               <h2 className="text-base md:text-xl font-black text-[#4A148C] tracking-tight truncate">Periodic</h2>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none truncate">Health Monitor</p>
+              <p className="text-[10px] font-bold text-slate-400 uppercase md:tracking-widest leading-none truncate">Health Monitor</p>
             </div>
           </div>
+
+          <div className="flex items-center gap-1.5 md:gap-3 flex-shrink-0">
+            <div className="flex items-center gap-1 md:gap-2">
+              <button
+                onClick={() => setShowTransfers(!showTransfers)}
+                title={showTransfers ? 'แสดงรายการโอน' : 'ซ่อนรายการโอน'}
+                aria-label={showTransfers ? 'แสดงรายการโอน' : 'ซ่อนรายการโอน'}
+                className={`flex items-center justify-center gap-2 rounded-xl text-xs font-bold transition-all border shadow-sm ${showTransfers
+                  ? 'bg-blue-500 text-white border-blue-500 shadow-blue-100'
+                  : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                  } w-8 h-8 md:w-auto md:px-3`}
+              >
+                <span key={showTransfers ? 'on' : 'off'} className="flex"><i data-lucide={showTransfers ? "eye" : "eye-off"} className="w-4 h-4"></i></span>
+                <span className="hidden md:inline whitespace-nowrap">{showTransfers ? 'แสดงรายการโอน' : 'ซ่อนรายการโอน'}</span>
+              </button>
+
+              <button
+                onClick={handleResetFilters}
+                title="รีเซ็ตฟิลเตอร์"
+                aria-label="รีเซ็ตฟิลเตอร์"
+                className="flex items-center justify-center gap-2 w-8 h-8 md:w-auto md:px-3 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-bold transition-all border border-slate-200 shadow-sm"
+              >
+                <i data-lucide="rotate-ccw" className="w-4 h-4"></i>
+                <span className="hidden md:inline whitespace-nowrap">รีเซ็ตฟิลเตอร์</span>
+              </button>
+            </div>
 
           {/* Metric Selector (Mobile & Tablet) */}
           <div className="flex bg-slate-100 p-0.5 rounded-full border border-slate-200">
             {[
-              { m: 'Income', icon: 'arrow-down-left' },
-              { m: 'Expense', icon: 'arrow-up-right' },
-              { m: 'Net', icon: 'scale' }
+              { m: 'Income', icon: 'arrow-down-left', title: 'ดูรายรับ (Income)' },
+              { m: 'Expense', icon: 'arrow-up-right', title: 'ดูรายจ่าย (Expense)' },
+              { m: 'Net', icon: 'scale', title: 'ดูรายรับเทียบรายจ่าย (Net)' }
             ].map(item => (
               <button
                 key={item.m}
                 onClick={() => setCurrentMetric(item.m)}
+                title={item.title}
+                aria-label={item.title}
+                aria-pressed={currentMetric === item.m}
                 className={`w-7 h-7 md:w-8 md:h-8 flex items-center justify-center rounded-full transition-all ${currentMetric === item.m ? 'bg-purple-600 text-white shadow-md' : 'text-slate-500'}`}
               >
                 <i data-lucide={item.icon} className="w-3.5 h-3.5 md:w-4 md:h-4"></i>
               </button>
             ))}
           </div>
+          </div>
         </div>
 
-        {/* PERIOD & VIEW SELECTORS */}
-        <div className="flex flex-row items-center justify-between gap-2 sm:gap-4 pt-2 border-t border-slate-50">
+        {/* PERIOD & VIEW SELECTORS (small screens have them in the top bar) */}
+        <div className="hidden lg:flex flex-row items-center justify-between gap-2 sm:gap-4 pt-2 border-t border-slate-50">
           {/* View Mode Toggle */}
-          <div className="flex bg-slate-100 p-1 rounded-full border border-slate-200 shadow-inner flex-1 sm:flex-none justify-center">
+          <div className="flex bg-slate-100 p-1 rounded-full border border-slate-200 shadow-inner justify-center">
             {['weekly', 'monthly', 'yearly'].map(m => (
               <button key={m} onClick={() => setViewMode(m)} className={`px-2 sm:px-4 md:px-5 py-1.5 rounded-full text-[10px] font-black transition-all flex-1 sm:flex-none ${viewMode === m ? 'bg-white text-[#4A148C] shadow-md' : 'text-slate-500'}`}>
                 {m.toUpperCase()}
@@ -1015,7 +1059,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
           </div>
 
         {/* Date Selector */}
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
             {/* Phones use the same controls in the fixed top bar, so they stay reachable while scrolling */}
             <div className="hidden lg:flex items-center gap-2">
               <button onClick={() => changePeriod(-1)} className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 shadow-sm active:scale-90 transition-transform">
@@ -1029,30 +1073,6 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
               </button>
             </div>
 
-            <div className="flex items-center gap-2 lg:ml-2">
-              <button
-                onClick={() => setShowTransfers(!showTransfers)}
-                title={showTransfers ? 'แสดงรายการโอน' : 'ซ่อนรายการโอน'}
-                aria-label={showTransfers ? 'แสดงรายการโอน' : 'ซ่อนรายการโอน'}
-                className={`flex items-center justify-center gap-2 rounded-xl text-xs font-bold transition-all border shadow-sm ${showTransfers
-                  ? 'bg-blue-500 text-white border-blue-500 shadow-blue-100'
-                  : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-                  } px-2 py-2 sm:px-3 sm:py-1.5`}
-              >
-                <span key={showTransfers ? 'on' : 'off'} className="flex"><i data-lucide={showTransfers ? "eye" : "eye-off"} className="w-4 h-4"></i></span>
-                <span className="hidden sm:inline whitespace-nowrap">{showTransfers ? 'แสดงรายการโอน' : 'ซ่อนรายการโอน'}</span>
-              </button>
-
-              <button
-                onClick={handleResetFilters}
-                title="รีเซ็ตฟิลเตอร์"
-                aria-label="รีเซ็ตฟิลเตอร์"
-                className="flex items-center justify-center gap-2 px-2 py-2 sm:px-3 sm:py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-bold transition-all border border-slate-200 shadow-sm"
-              >
-                <i data-lucide="rotate-ccw" className="w-4 h-4"></i>
-                <span className="hidden sm:inline whitespace-nowrap">รีเซ็ตฟิลเตอร์</span>
-              </button>
-            </div>
           </div>
         </div>
       </div>
@@ -1132,7 +1152,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
           <div className="flex items-center gap-3 mb-6">
             <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl shadow-inner"><i data-lucide="scale" className="w-5 h-5"></i></div>
             <div>
-              <h4 className="text-[#4A148C] font-black text-sm uppercase tracking-wide">Efficiency & Volume</h4>
+              <h4 className="text-[#4A148C] font-black text-sm uppercase tracking-wide">Efficiency & Volume{metricChip(currentMetric)}</h4>
               <p className="text-[10px] text-slate-400 font-bold">{currentMetric} timeline</p>
             </div>
             {menuButton('effvol', 'ml-auto')}
@@ -1176,7 +1196,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
           <div className="flex items-center gap-3 mb-6">
             <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl shadow-inner"><i data-lucide="trending-up" className="w-5 h-5"></i></div>
             <div>
-              <h4 className="text-[#4A148C] font-black text-sm uppercase tracking-wide">Trend Analysis</h4>
+              <h4 className="text-[#4A148C] font-black text-sm uppercase tracking-wide">Trend Analysis{metricChip('Expense')}</h4>
               <p className="text-[10px] text-slate-400 font-bold">Spending pattern across period</p>
             </div>
             {menuButton('trend', 'ml-auto')}
@@ -1244,7 +1264,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:col-span-2" style={sectionStyle('charts2')}>
         <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-purple-50 flex flex-col lg:h-[420px]">
           <div className="flex items-center justify-between mb-2">
-            <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest opacity-80">{typeName(allocCfg)} Allocation</h4>
+            <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest opacity-80">Allocation{metricChip(sideName(allocCfg))}</h4>
             {menuButton('alloc', '')}
           </div>
           <div className="flex-1 grid grid-cols-4 gap-1" style={{ gridTemplateRows: `repeat(${ringItems.length > 8 ? 4 : 3}, minmax(78px, 1fr))` }}>
@@ -1280,7 +1300,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-purple-50 flex flex-col h-[420px]">
           <div className="flex items-center justify-between mb-4">
-            <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest opacity-80">Category Rankings</h4>
+            <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest opacity-80">Category Rankings{metricChip(sideName(rankCfg))}</h4>
             {menuButton('catrank', '')}
           </div>
           <div className="flex-1 w-full h-full min-h-[320px]">
@@ -1306,7 +1326,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-purple-50 flex flex-col h-[420px]">
           <div className="flex items-center justify-between mb-4">
-            <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest opacity-80">Account Weights</h4>
+            <h4 className="text-[#4A148C] font-black text-xs uppercase tracking-widest opacity-80">Account Weights{metricChip(sideName(weightCfg))}</h4>
             {menuButton('accweight', '')}
           </div>
           <div className="flex-1 w-full h-full min-h-[320px]">
@@ -1333,14 +1353,14 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
 
       {/* RELATED TRANSACTIONS TABLE */}
       <div ref={tableRef} className="scroll-mt-20 bg-white p-6 rounded-3xl shadow-sm border border-purple-100 animate-fade-in lg:col-span-2" style={sectionStyle('table')}>
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
           <button type="button" onClick={() => openRows(tableRows, picked?.label || 'Related transactions')}
             className="flex items-center gap-3 text-left min-w-0" title="ดูทั้งหมดในหน้า Transactions">
             <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl">
               <i data-lucide="list" className="w-5 h-5"></i>
             </div>
             <div>
-              <h4 className="text-[#4A148C] font-black text-sm uppercase tracking-wide">Related Transactions ›</h4>
+              <h4 className="text-[#4A148C] font-black text-sm uppercase tracking-wide">Related Transactions ›{!picked && metricChip(currentMetric)}</h4>
               <p className="text-[10px] text-slate-400 font-bold">
                 {showAllTransactions ? `Showing all ${tableRows.length} entries` : `Showing top ${Math.min(10, tableRows.length)} of ${tableRows.length} entries`}
               </p>
