@@ -1,6 +1,7 @@
 // Full .bak backups with Grandfather-Father-Son rotation (files starting with "_" are not served as API routes)
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { gzipSync } from 'node:zlib';
 
 export const BUCKET = 'fb-templates';
 export const GFS = { daily: 7, weekly: 4, monthly: 12, manual: 5 };
@@ -102,14 +103,16 @@ async function downloadBytes(sb, path) {
 // ---------- email (Resend) ----------
 
 export async function sendBackupEmail({ apiKey, from, to, entry, labels, bytes }) {
+  const packed = gzipSync(bytes);
+  const mb = b => (b.length / 1048576).toFixed(1);
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       from, to: [to],
       subject: `FastBudget backup ${entry.date} (${labels.join(' + ')})`,
-      text: `FastBudget full backup of ${entry.date}\n${entry.tags.length ? `Kept as: ${entry.tags.join(', ')}\n` : ''}Size: ${(bytes.length / 1048576).toFixed(1)} MB\n\nRestore it in the FastBudget Settings > Backup page or in the Fast Budget app.`,
-      attachments: [{ filename: entry.file, content: bytes.toString('base64') }]
+      text: `FastBudget full backup of ${entry.date}\n${entry.tags.length ? `Kept as: ${entry.tags.join(', ')}\n` : ''}Size: ${mb(packed)} MB (${mb(bytes)} MB uncompressed)\n\nExtract the .gz file to get ${entry.file}, then restore it in the FastBudget Settings > Backup page or in the Fast Budget app.`,
+      attachments: [{ filename: `${entry.file}.gz`, content: packed.toString('base64') }]
     })
   });
   if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 200)}`);
