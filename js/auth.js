@@ -3,7 +3,8 @@ const LOCAL_USER = { id: 'local', email: '', user_metadata: {} };
 
 const Auth = {
   async signOut() {
-    if (window.sb) await window.sb.auth.signOut();
+    // local: the default 'global' scope also ends the sessions on the user's other devices
+    if (window.sb) await window.sb.auth.signOut({ scope: 'local' });
   },
 
   async getOnlineSession() {
