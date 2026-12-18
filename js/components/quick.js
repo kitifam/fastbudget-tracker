@@ -353,7 +353,7 @@ window.QuickPage = {
       <div class="bg-white rounded-2xl p-3 shadow-sm border-l-4 border-[#2196f3] space-y-2">
         <div class="grid grid-cols-2 gap-2">
           ${this._typeSelect(d, field + ' font-bold text-[#2196f3]', set)}
-          <input type="number" inputmode="decimal" class="${field} text-right font-bold" value="${d.amount}" ${set('amount')} aria-label="จำนวนเงิน">
+          <input type="number" inputmode="decimal" class="${field} text-right font-bold" value="${d.amount || ''}" placeholder="0" onfocus="this.select()" data-amount="${d.id}" ${set('amount')} aria-label="จำนวนเงิน">
           ${accounts('account', 'จาก')}${accounts('to', 'ไป')}
           <input type="date" class="${field}" value="${d.date}" ${set('date')} aria-label="วันที่">
           <input type="text" class="${field}" value="${esc(d.note)}" placeholder="โน้ต" ${set('note')} aria-label="โน้ต">
@@ -366,12 +366,13 @@ window.QuickPage = {
       <div class="bg-white rounded-2xl p-3 shadow-sm border-l-4 ${d.type === 'income' ? 'border-green-500' : 'border-red-500'} space-y-2">
         <div class="grid grid-cols-2 gap-2">
           ${this._typeSelect(d, field, set)}
-          <input type="number" inputmode="decimal" class="${field} text-right font-bold" value="${d.amount}" ${set('amount')} aria-label="จำนวนเงิน">
+          <input type="number" inputmode="decimal" class="${field} text-right font-bold" value="${d.amount || ''}" placeholder="0" onfocus="this.select()" data-amount="${d.id}" ${set('amount')} aria-label="จำนวนเงิน">
           <select class="${field} ${d.category ? '' : '!border-red-500'}" ${set('category')} aria-label="หมวด">
             ${this._categoryOptions(d.type, d.category)}</select>
           <div><select class="${field} ${d.account ? '' : '!border-red-500'}" ${set('account')} aria-label="บัญชี"><option value="">เลือกบัญชี</option>${TransactionsPage._entryAccounts().map(a => option(a.name, d.account)).join('')}</select>${balance(d.account)}</div>
           <input type="date" class="${field}" value="${d.date}" ${set('date')} aria-label="วันที่">
-          <input type="text" class="${field}" value="${esc(d.note)}" placeholder="โน้ต" ${set('note')} aria-label="โน้ต">
+          <input type="text" class="${field}" value="${esc(d.from_or_to)}" placeholder="${d.type === 'income' ? 'จาก' : 'ถึง'} (To)" ${set('from_or_to')} aria-label="ผู้รับหรือผู้จ่าย">
+          <input type="text" class="${field} col-span-2" value="${esc(d.note)}" placeholder="โน้ต" ${set('note')} aria-label="โน้ต">
         </div>
         ${this._slipNotes(d)}
         ${this._cardButtons(d.id, ready)}
@@ -496,11 +497,12 @@ window.QuickPage = {
     const { defaults } = this._context();
     const draft = {
       id: `${Date.now()}-tpl`, type: t.type, amount: t.amount || 0, category: t.category,
-      account: t.account || defaults[t.type], note: t.note, label: t.name, date: DB._msToDate(Date.now())
+      account: t.account || defaults[t.type], from_or_to: t.from_or_to, note: t.note, label: t.name, date: DB._msToDate(Date.now())
     };
     this._store([draft, ...this.drafts()]);
     document.getElementById('quick-templates')?.remove();
     this._renderList();
+    document.querySelector(`[data-amount="${draft.id}"]`)?.focus();
   },
 
   // ===== "คำที่จำไว้" screen =====

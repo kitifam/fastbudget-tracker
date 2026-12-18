@@ -1539,6 +1539,20 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
               </div>
             </button>
 
+            <button
+              onClick={() => { window.TransactionsPage?.openTemplates(); setIsMenuOpen(false); }}
+              className="group flex items-center gap-3 transition-all active:scale-95 outline-none"
+            >
+              <span className="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-violet-500 group-hover:text-white transition-all duration-200">
+                แม่แบบ
+              </span>
+              <div className="w-14 h-14 rounded-2xl bg-violet-500 text-white flex items-center justify-center shadow-lg group-hover:bg-violet-600 transition-all duration-200">
+                <span className="flex items-center justify-center">
+                  <i data-lucide="star" className="w-7 h-7"></i>
+                </span>
+              </div>
+            </button>
+
             {/* 1. Transfer Money */}
             <button
               onClick={() => { handleQuickAdd('transfer'); setIsMenuOpen(false); }}

@@ -109,6 +109,17 @@ window.TransactionsPage = {
         }
     },
 
+    // Template list opened straight from the + menu
+    async openTemplates() {
+        this.toggleQuickAddMenu(false);
+        const modal = document.getElementById('tx-modal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        await this._ensureLookups();
+        this._modalTx = null;
+        this._renderStepTemplates();
+    },
+
     // The one account (or card) the list is showing, so a new entry starts on it
     _filteredAccountName() {
         const f = this.filters;
@@ -172,7 +183,8 @@ window.TransactionsPage = {
             .swipe-content { position: relative; background: white; z-index: 2; transition: transform 0.2s ease-out; will-change: transform; }
             .swipe-action { position: absolute; right: 0; top: 0; bottom: 0; width: 80px; background: #f43f5e; color: white;
               display: flex; align-items: center; justify-content: center; z-index: 1; font-weight: bold; font-size: 12px; }
-            .swiped .swipe-content { transform: translateX(-80px); }
+            .swipe-duplicate { right: 80px; background: #2196f3; }
+            .swiped .swipe-content { transform: translateX(-160px); }
           </style>
           <div class="sticky top-[61px] lg:top-0 z-20 shadow-md">
             <div class="bg-[#2196f3] px-3 py-3 flex items-center justify-between">
@@ -200,6 +212,10 @@ window.TransactionsPage = {
                 <button onclick="TransactionsPage.toggleQuickAddMenu(false); QuickPage.open()" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
                   <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100">บันทึกด่วน${QuickPage.count() ? ` (${QuickPage.count()})` : ''}</span>
                   <div class="w-14 h-14 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-lg"><i data-lucide="zap" class="w-8 h-8"></i></div>
+                </button>
+                <button onclick="TransactionsPage.openTemplates()" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
+                  <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-violet-500 group-hover:text-white transition-all duration-200">แม่แบบ</span>
+                  <div class="w-14 h-14 rounded-2xl bg-violet-500 text-white flex items-center justify-center shadow-lg group-hover:bg-violet-600 transition-all duration-200"><i data-lucide="star" class="w-8 h-8"></i></div>
                 </button>
                 <button onclick="TransactionsPage.handleQuickAdd('income', TransactionsPage._filteredAccountName())" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
                   <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-emerald-500 group-hover:text-white transition-all duration-200">รายรับ</span>
@@ -622,6 +638,9 @@ window.TransactionsPage = {
 
         return `
             <div class="swipe-container border-b border-slate-100" data-tx-id="${tx.id}">
+                <div class="swipe-action swipe-duplicate" onclick="TransactionsPage.duplicateTransaction('${tx.id}')">
+                    <div class="flex flex-col items-center gap-1"><i data-lucide="copy" class="w-5 h-5"></i><span>Duplicate</span></div>
+                </div>
                 <div class="swipe-action" onclick="TransactionsPage.deleteTransaction('${tx.id}')">
                     <div class="flex flex-col items-center gap-1"><i data-lucide="trash-2" class="w-5 h-5"></i><span>ลบ</span></div>
                 </div>
@@ -973,6 +992,15 @@ window.TransactionsPage = {
         return { ...base, type: tx.type, category_id: tx.category_id, account_name: name, from_or_to: tx.from_or_to };
     },
 
+    // Opens the row as a new, unsaved entry: without an id, saving inserts instead of updating
+    duplicateTransaction(txId) {
+        const tx = this.transactions.find(t => String(t.id) === String(txId));
+        if (!tx) return Toast.show('ไม่พบรายการ', 'error');
+        const { id, date_ms, is_checked, ...copy } = this._toFormModel(tx);
+        document.querySelector(`.swipe-container[data-tx-id="${id}"]`)?.classList.remove('swiped');
+        this._renderFullForm(copy);
+    },
+
     // The cash account (name contains "cash"), the default place money is spent from and moved into
     _cashName() {
         return this._entryAccounts().find(a => !a.isCard && a.name.toLowerCase().includes('cash'))?.name || '';
@@ -1069,9 +1097,13 @@ window.TransactionsPage = {
             category_id: t.category_id,
             account_name: t.account || '',
             amount: t.amount || '',
+            from_or_to: t.from_or_to || '',
             note: t.note || '',
             date: this._today()
         });
+        const amount = document.getElementById('m-amount');
+        amount?.focus();
+        amount?.select();
     },
 
     _renderStepTemplates(type) {
@@ -1080,7 +1112,7 @@ window.TransactionsPage = {
         const templates = this.templates || [];
         const backFn = this._modalTx
             ? `TransactionsPage._renderFullForm(TransactionsPage._modalTx)`
-            : `TransactionsPage._renderStepType()`;
+            : type ? `TransactionsPage._renderStepType()` : `TransactionsPage.closeModal()`;
 
         modal.innerHTML = `
             <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm modal-backdrop" onclick="TransactionsPage.closeModal()"></div>
