@@ -117,6 +117,18 @@ const DB = {
     }));
   },
 
+  // Accounts left out of every total (Accounts > Options > ไม่นับรวมยอด); their rows still list on Transactions
+  excludedAccounts() {
+    if (!window.AccountPrefs) return [];
+    return this._query('SELECT _id, name FROM account').filter(r => AccountPrefs.get(r._id).excludeSum).map(r => r.name);
+  },
+
+  // SQL condition that drops excluded accounts' rows: { cond, params }, cond is '' when none are excluded
+  excludeSql(col = 'account') {
+    const names = this.excludedAccounts();
+    return { cond: names.length ? `${col} NOT IN (${names.map(() => '?').join(',')})` : '', params: names };
+  },
+
   getInvestmentLots(accountName) {
     const rows = this._query(
       `SELECT value, date, notes, from_or_to, i_e
@@ -290,11 +302,17 @@ const DB = {
       search = null,
       sortBy = 'date',
       ascending = false,
+      includeExcluded = false,
       onProgress = null
     } = options;
 
     const conditions = ['1=1'];
     const params = [];
+
+    if (!includeExcluded && id === null && !accountId) {
+      const ex = this.excludeSql('e.account');
+      if (ex.cond) { conditions.push(ex.cond); params.push(...ex.params); }
+    }
 
     if (id !== null) {
       conditions.push('e._id = ?');
@@ -545,13 +563,14 @@ const DB = {
   // =========================
 
   async getSpendingByCategory(_userId, dateFrom, dateTo) {
-    const params = [this._dateToStartMs(dateFrom), this._dateToEndMs(dateTo)];
+    const ex = this.excludeSql('e.account');
+    const params = [this._dateToStartMs(dateFrom), this._dateToEndMs(dateTo), ...ex.params];
     const rows = this._query(`
       SELECT e.category, SUM(e.value) as total, COUNT(*) as txCount,
              c._id as cat_id, c.icon_name as cat_icon, c.parent_id as cat_parent_id
       FROM income_or_expense e
       LEFT JOIN categories_table c ON c._id = (SELECT MIN(_id) FROM categories_table WHERE name = e.category)
-      WHERE e.i_e = 0 AND e.date >= ? AND e.date <= ?
+      WHERE e.i_e = 0 AND e.date >= ? AND e.date <= ?${ex.cond ? ' AND ' + ex.cond : ''}
       GROUP BY e.category
       ORDER BY total DESC
     `, params);
@@ -591,6 +610,7 @@ const DB = {
   async getAnnualSpendingByCategory(_userId, yearFrom, yearTo) {
     const fromMs = new Date(yearFrom, 0, 1).getTime();
     const toMs = new Date(yearTo, 11, 31, 23, 59, 59, 999).getTime();
+    const ex = this.excludeSql('e.account');
 
     const rows = this._query(`
       SELECT e.category, SUM(e.value) as total, COUNT(*) as tx_count,
@@ -598,10 +618,10 @@ const DB = {
              e.date as tx_date
       FROM income_or_expense e
       LEFT JOIN categories_table c ON c._id = (SELECT MIN(_id) FROM categories_table WHERE name = e.category)
-      WHERE e.i_e = 0 AND e.date >= ? AND e.date <= ?
+      WHERE e.i_e = 0 AND e.date >= ? AND e.date <= ?${ex.cond ? ' AND ' + ex.cond : ''}
       GROUP BY e.category
       ORDER BY total DESC
-    `, [fromMs, toMs]);
+    `, [fromMs, toMs, ...ex.params]);
 
     return rows.map(r => ({
       year: yearFrom,

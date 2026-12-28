@@ -44,6 +44,8 @@ const summaryTotals = ({ title, from, to }) => {
   const params = [...DB.TRANSFER_CATEGORIES];
   if (from) { sql += ' AND date >= ?'; params.push(DB._dateToStartMs(from)); }
   if (to) { sql += ' AND date <= ?'; params.push(DB._dateToEndMs(to)); }
+  const ex = DB.excludeSql();
+  if (ex.cond) { sql += ' AND ' + ex.cond; params.push(...ex.params); }
   const sums = {};
   DB._query(sql + ' GROUP BY i_e', params).forEach(r => { sums[r.i_e] = r.v; });
   const income = sums[1] || 0, expense = sums[0] || 0;
@@ -908,7 +910,9 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   const accountRows = useMemo(() => {
     const lastUsed = {};
     DB._query('SELECT account, MAX(date) AS d FROM income_or_expense WHERE used = 1 GROUP BY account').forEach(r => { lastUsed[r.account] = r.d; });
-    const normal = DB._query('SELECT name, value AS balance FROM account WHERE use_account = 1 ORDER BY position ASC, name ASC');
+    const excluded = DB.excludedAccounts();
+    const normal = DB._query('SELECT name, value AS balance FROM account WHERE use_account = 1 ORDER BY position ASC, name ASC')
+      .filter(a => !excluded.includes(a.name));
     const names = window.OverviewCfg.pickNames(normal.map(a => a.name), accountsCfg.names, accountsCfg.count);
     return names.map(n => {
       const a = normal.find(x => x.name === n);

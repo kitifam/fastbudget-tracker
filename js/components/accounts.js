@@ -143,6 +143,7 @@ const AccountsPage = {
     const totals = { all: 0, cash: 0, bank: 0 };
 
     this.accounts.forEach(a => {
+      if (AccountPrefs.get(a.id).excludeSum) return;
       const bal = parseFloat(a.balance);
       if (is24M(a.name)) {
         totals.bank += bal;
@@ -183,6 +184,7 @@ const AccountsPage = {
   _renderAccountCard(account, index = 0) {
     const balance = parseFloat(account.balance) || 0;
     const hidden = account.use_account === 2;
+    const excluded = AccountPrefs.get(account.id).excludeSum;
     const themeColor = hidden ? '#9ca3af' : this._getAutoBankColor(account.name, account.color, account.type);
     const tone = cardTone(themeColor);
     const btn = (fn, icon, label) => `
@@ -208,6 +210,7 @@ const AccountsPage = {
                          after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-3.5 after:h-3.5 after:rounded-full after:bg-white after:shadow
                          after:transition-transform peer-checked:after:translate-x-3.5"></span>
           </label>
+          ${excluded ? `<span class="text-[11px] px-2 py-0.5 rounded-full ${tone.chip}" title="ไม่นับรวมในยอดรวม">ไม่นับรวม</span>` : ''}
           <div class="flex items-center gap-2">
             ${btn(`AccountsPage.transferFrom('${account.id}')`, 'arrow-right-left', 'Transfer between accounts')}
             ${btn(`AccountsPage.openDetails('${account.id}')`, 'eye', 'Details')}
@@ -274,10 +277,20 @@ const AccountsPage = {
         ${item('plus', 'text-emerald-500', 'Add income', `AccountsPage.quickAdd('income', '${acc.id}')`)}
         ${item('minus', 'text-rose-500', 'Add expense', `AccountsPage.quickAdd('expense', '${acc.id}')`)}
         ${item('pencil', 'text-blue-500', 'Edit account', `SettingsPage.openAccountForm(${acc.id})`)}
+        ${AccountPrefs.get(acc.id).excludeSum
+          ? item('sigma', 'text-emerald-600', 'นับรวมยอด', `AccountsPage.setExcluded('${acc.id}', false)`)
+          : item('ban', 'text-amber-500', 'ไม่นับรวมยอด', `AccountsPage.setExcluded('${acc.id}', true)`)}
         ${item('archive', 'text-slate-600', 'Archive', `AccountsPage.archive('${acc.id}')`)}
         ${item('trash-2', 'text-red-600', 'Delete account', `AccountsPage.closeModal(); SettingsPage.deleteItem('account', ${acc.id})`)}
       </div>`;
     lucide.createIcons();
+  },
+
+  async setExcluded(id, excluded) {
+    AccountPrefs.set(id, { excludeSum: excluded });
+    Toast.show(excluded ? 'ไม่นับบัญชีนี้ในยอดรวมแล้ว' : 'นับบัญชีนี้ในยอดรวมแล้ว', 'success');
+    this.closeModal();
+    await this.refresh();
   },
 
   quickAdd(type, id) {

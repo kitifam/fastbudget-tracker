@@ -508,6 +508,9 @@ const SettingsPage = {
       ${this.field('ยอดเริ่มต้น (initial funds)', this.input('f-initial', a?.initial_funds ?? 0, 'number', 'step="0.01"'))}
       ${a ? `<p class="text-sm text-slate-500">ยอดคงเหลือปัจจุบัน: <b class="font-number text-slate-800">${Format.money(a.value)}</b> (= ยอดเริ่มต้น + รายรับ - รายจ่าย)</p>` : ''}
       ${this.field('สถานะ', this.statusSelect(a?.use_account ?? 1))}
+      ${a ? `<label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+        <input id="f-exclude" type="checkbox" class="w-4 h-4" ${AccountPrefs.get(a.id).excludeSum ? 'checked' : ''}>
+        ไม่นับรวมยอด (เช่น บัญชีที่ดูแลแทนคนอื่น)</label>` : ''}
       ${this.field('หมายเหตุ', this.input('f-notes', a?.notes || ''))}`;
     this.modalShell(a ? 'แก้ไขบัญชี' : 'เพิ่มบัญชี', body, this.formFooter('account', a?.id));
   },
@@ -563,6 +566,8 @@ const SettingsPage = {
   saveAccount(id) {
     const name = this.value('f-name').trim();
     if (!name) return Toast.show('กรุณาใส่ชื่อบัญชี', 'error');
+    const exclude = document.getElementById('f-exclude');
+    if (id && exclude) AccountPrefs.set(id, { excludeSum: exclude.checked });
     return this.runSave(DB.saveAccount({
       id, name,
       initial_funds: parseFloat(this.value('f-initial')) || 0,

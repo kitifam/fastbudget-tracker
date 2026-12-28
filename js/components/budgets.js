@@ -255,6 +255,7 @@ const BudgetsPage = {
         p.push(...DB.TRANSFER_CATEGORIES);
       }
       if (b.account) { sql += ' AND account = ?'; p.push(b.account); }
+      else { const ex = DB.excludeSql(); if (ex.cond) { sql += ' AND ' + ex.cond; p.push(...ex.params); } }
       return DB._query(sql, p)[0].v;
     },
 

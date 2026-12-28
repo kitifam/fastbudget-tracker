@@ -546,6 +546,7 @@ window.TransactionsPage = {
             offset: 0,
             type: f.type,
             accountId: f.accountId,
+            includeExcluded: true,
             excludeCategories: f.excludeCategories,
             accountType: f.accountType,
             categoryId: f.categoryId,

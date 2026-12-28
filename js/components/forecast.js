@@ -121,7 +121,7 @@ window.ForecastPage = {
 
     // Liquid = visible bank/cash accounts EXCLUDING 24M (fixed deposits are not liquid)
     const visibleBankAccounts = accounts.filter(a =>
-      a.use_account === 1 && ['cash','bank','savings','general'].includes(a.type)
+      a.use_account === 1 && ['cash','bank','savings','general'].includes(a.type) && !AccountPrefs.get(a.id).excludeSum
     );
     const liquidBalance = visibleBankAccounts
       .filter(a => !is24M(a.name))

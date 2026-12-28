@@ -358,6 +358,7 @@ const InvestmentsPage = {
     const inv = { all: 0, mutual_fund: 0, stock: 0, gold: 0 };
 
     this.accounts.forEach(a => {
+      if (AccountPrefs.get(a.id).excludeSum) return;
       const invested = a.investments?.[0]
         ? parseFloat(a.investments[0].invested_amount)
         : (a._investedAmt ?? 0);

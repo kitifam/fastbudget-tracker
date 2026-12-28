@@ -47,6 +47,7 @@ const SummaryPage = {
                WHERE used = 1 AND date >= ? AND date <= ? AND category NOT IN (${ph})`;
     const params = [DB._dateToStartMs(fromYmd), DB._dateToEndMs(toYmd), ...DB.TRANSFER_CATEGORIES];
     if (account) { sql += ' AND account = ?'; params.push(account); }
+    else { const ex = DB.excludeSql(); if (ex.cond) { sql += ' AND ' + ex.cond; params.push(...ex.params); } }
     const stmt = window.sqliteDB.prepare(sql);
     stmt.bind(params);
     const rows = [];
@@ -164,6 +165,7 @@ const SummaryPage = {
     if (ei !== null) { sql += ' AND i_e = ?'; params.push(ei); }
     if (names) { sql += ` AND category IN (${names.map(() => '?').join(',')})`; params.push(...names); }
     if (account) { sql += ' AND account = ?'; params.push(account); }
+    else { const ex = DB.excludeSql(); if (ex.cond) { sql += ' AND ' + ex.cond; params.push(...ex.params); } }
     return DB._query(sql + ' ORDER BY date DESC', params);
   },
 
