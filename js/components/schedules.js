@@ -5,7 +5,7 @@ const SchedulesPage = {
     categories: [],
     names: [],
     PERIODS: ['Day', 'Week', 'Month', 'Year'],
-    BAR: { income: '#43a047', expense: '#e53935', transfer: '#64b5f6' },
+    BAR: { income: '#43a047', expense: '#e53935', transfer: '#9670dc' },
 
     async render(userId) {
         this.userId = userId;
@@ -23,7 +23,7 @@ const SchedulesPage = {
         const nextMonth = this._monthTotal(now.getFullYear(), now.getMonth() + 1);
         return `
         <div class="page-transition max-w-2xl mx-auto">
-          <div class="bg-[#2196f3] -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 -mt-2 sm:-mt-4 md:-mt-6 lg:mt-0 lg:rounded-t-2xl shadow-md px-4 py-4">
+          <div class="bg-[#7239c4] -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 -mt-2 sm:-mt-4 md:-mt-6 lg:mt-0 lg:rounded-t-2xl shadow-md px-4 py-4">
             <h1 class="text-white text-xl font-medium">Scheduled transactions</h1>
           </div>
           <div class="bg-white -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 min-h-[30vh] shadow-sm">
@@ -33,7 +33,7 @@ const SchedulesPage = {
             ${this._totalLine('This month', thisMonth)}${this._totalLine('Next month', nextMonth)}
           </div>
           <button onclick="SchedulesPage.openForm()" aria-label="Add scheduled transaction"
-            class="fixed bottom-6 right-6 z-30 w-16 h-16 rounded-2xl bg-[#2196f3] hover:bg-[#1e88e5] text-white shadow-xl flex items-center justify-center">
+            class="fixed bottom-6 right-6 z-30 w-16 h-16 rounded-2xl bg-[#7239c4] hover:bg-[#6a30bb] text-white shadow-xl flex items-center justify-center">
             <i data-lucide="plus" class="w-8 h-8"></i>
           </button>
         </div>`;
@@ -58,7 +58,7 @@ const SchedulesPage = {
     },
 
     _totalLine(label, total) {
-        const color = total > 0 ? 'text-[#2e9e3e]' : total < 0 ? 'text-[#e53935]' : 'text-slate-800';
+        const color = total > 0 ? 'text-[#1a6f2b]' : total < 0 ? 'text-[#c62828]' : 'text-slate-800';
         return `<div class="flex justify-between"><span>${label}</span><span class="${color}">${this._money(total)}</span></div>`;
     },
 
@@ -93,7 +93,7 @@ const SchedulesPage = {
 
     _icon(s, size = 14) {
         if (s.type === 'transfer') {
-            return `<div class="w-${size} h-${size} rounded-full bg-[#0d47a1] text-white flex items-center justify-center shrink-0">
+            return `<div class="w-${size} h-${size} rounded-full bg-[#3a1070] text-white flex items-center justify-center shrink-0">
                       <i data-lucide="refresh-cw" class="w-${size / 2} h-${size / 2}"></i></div>`;
         }
         return SummaryPage._icon(s.icon, size);
@@ -136,12 +136,12 @@ const SchedulesPage = {
         const left = s.number_of_repeat === 0 ? 'Unlimited' : s.number_of_repeat;
         const line = (label, value) => `<p class="flex gap-4 text-lg text-slate-800"><span class="w-20 shrink-0">${label}</span><span>${this._esc(value)}</span></p>`;
         this._overlay(`
-          <div class="bg-[#2196f3] text-white px-6 pt-5 pb-10 flex justify-between items-start">
+          <div class="bg-[#7239c4] text-white px-6 pt-5 pb-10 flex justify-between items-start">
             <span class="text-xl font-bold">${this._money(s.amount)}</span>
             <span class="text-xl">${this._mdy(s.next_ms)}</span>
           </div>
           <button onclick="SchedulesPage.openOptions(${i})" aria-label="Options"
-            class="absolute right-5 top-[4.5rem] w-14 h-14 rounded-2xl bg-[#2196f3] text-white shadow-lg flex items-center justify-center">
+            class="absolute right-5 top-[4.5rem] w-14 h-14 rounded-2xl bg-[#7239c4] text-white shadow-lg flex items-center justify-center">
             <i data-lucide="more-vertical" class="w-6 h-6"></i></button>
           <div class="px-6 py-5 space-y-3">
             <div class="flex items-center gap-3">${this._icon(s, 14)}<span class="text-lg text-slate-800">${this._esc(s.category)}</span></div>
@@ -185,12 +185,12 @@ const SchedulesPage = {
         this._formId = s && !duplicate ? s.id : null;
         this._formType = s?.type || 'expense';
         const names = [...new Set([...this.names, s?.account, s?.type === 'transfer' ? s.from_or_to : null].filter(Boolean))];
-        const field = 'w-full px-4 py-3 bg-slate-100 rounded-xl text-lg focus:outline-none focus:ring-2 focus:ring-[#2196f3]/40';
+        const field = 'w-full px-4 py-3 bg-slate-100 rounded-xl text-lg focus:outline-none focus:ring-2 focus:ring-[#7239c4]/40';
         const label = t => `<label class="block text-sm text-slate-500 mb-1">${t}</label>`;
         const tab = type => `<button id="sch-tab-${type}" onclick="SchedulesPage.setType('${type}')" class="flex-1 py-2 text-sm font-bold tracking-widest uppercase border-b-4"></button>`;
         this._overlay(`
-          <div class="bg-[#2196f3] text-white px-6 py-4 text-xl font-medium">${this._formId ? 'Edit transaction' : 'New scheduled transaction'}</div>
-          <div class="flex bg-[#2196f3]/10">${tab('expense')}${tab('income')}${tab('transfer')}</div>
+          <div class="bg-[#7239c4] text-white px-6 py-4 text-xl font-medium">${this._formId ? 'Edit transaction' : 'New scheduled transaction'}</div>
+          <div class="flex bg-[#7239c4]/10">${tab('expense')}${tab('income')}${tab('transfer')}</div>
           <div class="p-6 space-y-4">
             <div>${label('Value')}<input id="sch-amount" type="number" step="0.01" min="0" value="${s?.amount ?? ''}" class="${field}"></div>
             <div id="sch-cat-wrap">${label('Category')}<select id="sch-category" class="${field}"></select></div>
@@ -205,7 +205,7 @@ const SchedulesPage = {
             <div>${label('Number of times (0 = unlimited)')}<input id="sch-times" type="number" min="0" step="1" value="${s?.number_of_repeat ?? 1}" class="${field}"></div>
             <div class="flex gap-3 pt-2">
               <button onclick="SchedulesPage.closeOverlay()" class="flex-1 py-3 rounded-full border-2 border-slate-300 text-slate-700 font-bold tracking-widest uppercase">Cancel</button>
-              <button id="sch-save" onclick="SchedulesPage.save()" class="flex-1 py-3 rounded-full bg-[#2196f3] text-white font-bold tracking-widest uppercase">Save</button>
+              <button id="sch-save" onclick="SchedulesPage.save()" class="flex-1 py-3 rounded-full bg-[#7239c4] text-white font-bold tracking-widest uppercase">Save</button>
             </div>
           </div>`);
         this._categorySelected = s && s.type !== 'transfer' ? s.category : null;
@@ -214,7 +214,7 @@ const SchedulesPage = {
 
     setType(type) {
         this._formType = type;
-        const colors = { expense: '#e53935', income: '#43a047', transfer: '#1e88e5' };
+        const colors = { expense: '#e53935', income: '#43a047', transfer: '#6a30bb' };
         const names = { expense: 'Expense', income: 'Income', transfer: 'Transfer' };
         for (const t of ['expense', 'income', 'transfer']) {
             const b = document.getElementById('sch-tab-' + t);

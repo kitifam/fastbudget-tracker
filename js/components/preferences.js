@@ -195,7 +195,7 @@ window.OverviewCfg = {
           ${body}
           <div class="grid grid-cols-2 gap-4 mt-6">
             <button onclick="OverviewCfg.closeEdit()" class="py-3 border-2 border-slate-400 rounded-full font-bold tracking-widest text-slate-700">CANCEL</button>
-            <button onclick="OverviewCfg.saveEdit('${key}')" class="py-3 bg-[#2196f3] text-white rounded-full font-bold tracking-widest">SAVE</button>
+            <button onclick="OverviewCfg.saveEdit('${key}')" class="py-3 bg-[#7239c4] text-white rounded-full font-bold tracking-widest">SAVE</button>
           </div>
         </div>
       </div>`);
@@ -271,7 +271,7 @@ const PreferencesPage = {
     }[this.view] || (() => this._renderMain());
     return `
       <div class="page-transition max-w-2xl mx-auto">
-        <div class="bg-[#2196f3] -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 -mt-2 sm:-mt-4 md:-mt-6 lg:mt-0 lg:rounded-t-2xl shadow-md">
+        <div class="bg-[#7239c4] -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 -mt-2 sm:-mt-4 md:-mt-6 lg:mt-0 lg:rounded-t-2xl shadow-md">
           <div class="flex items-center gap-3 px-4 py-3">
             ${sub ? `<button onclick="PreferencesPage.go('main')" class="p-1 text-white hover:bg-white/20 rounded-full" aria-label="Back"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>` : ''}
             <h1 class="text-white text-xl font-medium">${sub ? this.TITLES[this.view] : 'Preferences'}</h1>
@@ -422,7 +422,7 @@ const PreferencesPage = {
     const soft = income ? 'bg-[#e8f5e9]' : 'bg-[#fde8ea]';
     return `
       <div class="p-3 space-y-2">
-        <button onclick="PreferencesPage.openStarterSets()" class="w-full py-4 rounded-full bg-[#2196f3] text-white font-bold tracking-widest">ติดตั้ง TEMPLATE ตั้งต้น</button>
+        <button onclick="PreferencesPage.openStarterSets()" class="w-full py-4 rounded-full bg-[#7239c4] text-white font-bold tracking-widest">ติดตั้ง TEMPLATE ตั้งต้น</button>
         <button onclick="PreferencesPage.alphabetical()" class="w-full py-4 rounded-full ${income ? 'bg-[#a5d6a7]' : 'bg-[#ef9a9a]'} font-bold tracking-widest text-slate-800">ALPHABETICAL ORDER</button>
       </div>
       <div class="bg-white">
@@ -463,7 +463,7 @@ const PreferencesPage = {
           <p class="mt-4 text-xl font-bold">Value: ${this._money(income ? t.value : -t.value)}</p>
         </div>
         <button onclick="PreferencesPage.templateOptions(${i})" aria-label="Options"
-          class="absolute right-6 top-[6.5rem] w-14 h-14 rounded-2xl bg-[#2196f3] text-white shadow-lg flex items-center justify-center"><i data-lucide="more-vertical" class="w-6 h-6"></i></button>
+          class="absolute right-6 top-[6.5rem] w-14 h-14 rounded-2xl bg-[#7239c4] text-white shadow-lg flex items-center justify-center"><i data-lucide="more-vertical" class="w-6 h-6"></i></button>
         <div class="p-6 space-y-4">
           <div class="flex items-center gap-4">
             <span class="w-14 h-14 rounded-full flex items-center justify-center shrink-0" style="background:${TransactionsPage._categoryColor(t.icon)};color:white">
@@ -486,7 +486,7 @@ const PreferencesPage = {
         <p class="text-center text-lg text-slate-600 mb-3">${this._esc(t.name)}</p>
         ${item('pencil', 'text-blue-500', 'Edit template', `PreferencesPage.openTemplateForm(${i})`)}
         ${item('arrow-up-down', 'text-sky-500', 'Reorder template', 'PreferencesPage.openReorder()')}
-        ${item('trash-2', 'text-red-600', 'Delete template', `PreferencesPage.deleteTemplate(${i})`)}
+        ${item('trash-2', 'text-red-700', 'Delete template', `PreferencesPage.deleteTemplate(${i})`)}
       </div>`, 'items-end sm:items-center');
   },
 
@@ -502,7 +502,7 @@ const PreferencesPage = {
       ...DB._query('SELECT name FROM account WHERE use_account = 1 OR name = ?', [keep]),
       ...DB._query('SELECT name FROM credit_cards WHERE use_account = 1 OR name = ?', [keep])
     ].map(r => r.name).sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
-    const field = 'w-full border border-slate-300 rounded-xl px-4 py-3 text-base focus:outline-none focus:border-[#2196f3]';
+    const field = 'w-full border border-slate-300 rounded-xl px-4 py-3 text-base focus:outline-none focus:border-[#7239c4]';
     const opt = (name, sel, label = name) => `<option value="${this._esc(name)}" ${name === sel ? 'selected' : ''}>${this._esc(label)}</option>`;
     const color = type === 'income' ? '#4caf50' : '#f44336';
     this._modal(`
@@ -576,7 +576,7 @@ const PreferencesPage = {
           </div>`).join('')}</div>
         <div class="grid grid-cols-2 gap-4 mt-6">
           <button onclick="PreferencesPage.closeModal()" class="py-3 border border-slate-400 rounded-full font-bold tracking-widest text-slate-700">CANCEL</button>
-          <button onclick="PreferencesPage._saveOrder(PreferencesPage._order.map(o => o.id))" class="py-3 bg-[#2196f3] text-white rounded-full font-bold tracking-widest">SAVE</button>
+          <button onclick="PreferencesPage._saveOrder(PreferencesPage._order.map(o => o.id))" class="py-3 bg-[#7239c4] text-white rounded-full font-bold tracking-widest">SAVE</button>
         </div>
       </div>`);
   },
@@ -611,7 +611,7 @@ const PreferencesPage = {
       <label class="flex items-center gap-4 px-5 py-4 cursor-pointer">
         <span class="flex-1"><span class="block text-xl text-slate-800">${label}</span>${desc ? `<span class="block text-sm text-slate-500">${desc}</span>` : ''}</span>
         <input type="checkbox" class="sr-only peer" ${on ? 'checked' : ''} onchange="Prefs.set('${key}', ${invert ? '!this.checked' : 'this.checked'})">
-        <span class="relative w-12 h-7 rounded-full bg-slate-300 peer-checked:bg-[#2196f3] transition-colors
+        <span class="relative w-12 h-7 rounded-full bg-slate-300 peer-checked:bg-[#7239c4] transition-colors
                      after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-6 after:h-6 after:rounded-full after:bg-white after:shadow
                      after:transition-transform peer-checked:after:translate-x-5"></span>
       </label>`;
@@ -632,7 +632,7 @@ const PreferencesPage = {
         <span class="w-2"></span>${name}
         <label class="cursor-pointer">
           <input type="checkbox" class="sr-only peer" ${on ? 'checked' : ''} onchange="Prefs.set('overview.hide.${key}', !this.checked)">
-          <span class="block relative w-12 h-7 rounded-full bg-slate-300 peer-checked:bg-[#2196f3] transition-colors
+          <span class="block relative w-12 h-7 rounded-full bg-slate-300 peer-checked:bg-[#7239c4] transition-colors
                        after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-6 after:h-6 after:rounded-full after:bg-white after:shadow
                        after:transition-transform peer-checked:after:translate-x-5"></span>
         </label>

@@ -110,7 +110,7 @@ const CreditCardsPage = {
 
           </div>
 
-          <div id="cc-grid" class="flex flex-col gap-3 mt-6 max-w-3xl">
+          <div id="cc-grid" class="flex flex-col gap-3 mt-6 w-full max-w-3xl mx-auto">
             ${displayCards.length > 0
         ? displayCards.map(c => this._renderCard(c)).join('')
         : this._renderEmpty()
@@ -136,9 +136,9 @@ const CreditCardsPage = {
     return `
         <div class="bg-white rounded-xl border-2 border-slate-100 p-2 sm:p-3 mb-6 flex items-center gap-2 sm:gap-3"
              title="วงเงินรวม ${Format.money(totalLimit)}">
-          ${cell('trending-down', 'text-red-500', `ยอดค้างชำระ (${usedPct}%)`, Format.money(totalUsed), 'text-red-500')}
+          ${cell('trending-down', 'text-red-700', `ยอดค้างชำระ (${usedPct}%)`, Format.money(totalUsed), 'text-red-700')}
           <span class="w-px self-stretch bg-slate-200"></span>
-          ${cell('check-circle', 'text-emerald-500', 'เครดิตคงเหลือ', Format.money(totalAvail), 'text-emerald-600')}
+          ${cell('check-circle', 'text-emerald-700', 'เครดิตคงเหลือ', Format.money(totalAvail), 'text-emerald-700')}
         </div>
       `;
   },
@@ -232,10 +232,10 @@ const CreditCardsPage = {
       <div class="absolute inset-0 bg-black/40" onclick="CreditCardsPage.closeModal()"></div>
       <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto py-6 animate-fade-in-up">
         <h3 class="text-center text-2xl font-bold text-slate-800 mb-3 px-6">${SettingsPage.esc(card.bank_name)}</h3>
-        ${item('arrow-right-left', 'text-emerald-500', 'Transfer money', `CreditCardsPage.transferFrom('${card.id}')`)}
+        ${item('arrow-right-left', 'text-emerald-700', 'Transfer money', `CreditCardsPage.transferFrom('${card.id}')`)}
         ${item('pencil', 'text-blue-500', 'Edit credit card', `CreditCardsPage.closeModal(); SettingsPage.openCardForm(${card.id})`)}
         ${item('archive', 'text-slate-600', 'Archive', `CreditCardsPage.archive('${card.id}')`)}
-        ${item('trash-2', 'text-red-600', 'Delete credit card', `CreditCardsPage.closeModal(); SettingsPage.deleteItem('card', ${card.id})`)}
+        ${item('trash-2', 'text-red-700', 'Delete credit card', `CreditCardsPage.closeModal(); SettingsPage.deleteItem('card', ${card.id})`)}
       </div>`;
     lucide.createIcons();
   },
@@ -298,14 +298,14 @@ const CreditCardsPage = {
     modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4';
     modal.innerHTML = `
       <div class="absolute inset-0 bg-black/40" onclick="CreditCardsPage.closeModal()"></div>
-      <div class="relative w-full max-w-lg max-h-[95vh] overflow-y-auto rounded-3xl shadow-2xl" style="background: linear-gradient(180deg, #2196f3 0px, #90caf9 260px, #eef2f7 520px)">
+      <div class="relative w-full max-w-lg max-h-[95vh] overflow-y-auto rounded-3xl shadow-2xl" style="background: linear-gradient(180deg, #7239c4 0px, #b89bea 260px, #f5f2fb 520px)">
         <div class="flex items-center gap-3 px-4 pt-4">
           <button onclick="CreditCardsPage.closeModal()" class="p-1 text-white hover:bg-white/20 rounded-full" aria-label="Back"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
           <h2 class="flex-1 text-center text-white text-2xl font-bold pr-8">${SettingsPage.esc(card.bank_name)} (THB)</h2>
         </div>
         <div class="p-3 space-y-3">
           <div class="bg-white rounded-3xl px-5 py-4">
-            ${line('hand-coins', 'Amount due:', money(due), due > 0 ? 'text-[#e53935] font-bold' : 'text-[#2e9e3e] font-bold')}
+            ${line('hand-coins', 'Amount due:', money(due), due > 0 ? 'text-[#c62828] font-bold' : 'text-[#1a6f2b] font-bold')}
             ${line('banknote', 'Account:', SettingsPage.esc(card.associated_account || '-'))}
             ${line('credit-card', 'Limit:', money(card.credit_limit || 0))}
             ${line('percent', 'Interest rate:', `${(card.interest_rate || 0).toFixed(2)} %`)}
@@ -324,7 +324,7 @@ const CreditCardsPage = {
             ${[...months].reverse().map(m => `
               <div class="flex items-center justify-between px-5 py-3 border-t border-slate-100">
                 <span class="text-lg text-slate-800">${m.title}</span>
-                <span class="text-lg ${m.value ? 'text-[#e53935]' : 'text-slate-800'}">${money(-m.value)}</span>
+                <span class="text-lg ${m.value ? 'text-[#c62828]' : 'text-slate-800'}">${money(-m.value)}</span>
               </div>`).join('')}
           </div>
         </div>
@@ -608,7 +608,7 @@ const CreditCardsPage = {
         <div class="absolute inset-0 bg-black/40 modal-backdrop" onclick="CreditCardsPage.closeModal()"></div>
         <div class="relative bg-white rounded-xl shadow-2xl w-full max-w-sm modal-content p-6 text-center">
           <div class="w-12 h-12 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-4">
-            <i data-lucide="alert-triangle" class="w-6 h-6 text-red-500"></i>
+            <i data-lucide="alert-triangle" class="w-6 h-6 text-red-700"></i>
           </div>
           <h3 class="text-lg font-semibold text-slate-800 mb-2">ลบบัตร ${bankName}?</h3>
           <p class="text-sm text-slate-500 mb-6">เฉพาะข้อมูลบัตรจะถูกลบ บัญชีจะยังอยู่</p>

@@ -65,7 +65,7 @@ const SettingsPage = {
       : await this._renderMain();
     return `
       <div class="page-transition max-w-2xl mx-auto">
-        <div class="bg-[#2196f3] -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 -mt-2 sm:-mt-4 md:-mt-6 lg:mt-0 lg:rounded-t-2xl shadow-md">
+        <div class="bg-[#7239c4] -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 -mt-2 sm:-mt-4 md:-mt-6 lg:mt-0 lg:rounded-t-2xl shadow-md">
           <div class="flex items-center gap-3 px-4 py-3">
             ${sub ? `<button onclick="SettingsPage.go('main')" class="p-1 text-white hover:bg-white/20 rounded-full" aria-label="Back"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>` : ''}
             <h1 class="text-white text-xl font-medium">${titles[this.view]}</h1>
@@ -100,9 +100,9 @@ const SettingsPage = {
         (window.sqliteDB ? this._row('landmark', 'Accounts & credit cards', 'เพิ่มบัญชี/บัตร และเปิดใช้บัญชีที่ปิด (Archive) แล้ว', "SettingsPage.go('accounts')") : ''))}
       ${session ? this._group('Danger zone', `
         <button onclick="SettingsPage.askClearAll()" class="w-full flex items-center gap-5 px-5 py-4 text-left hover:bg-red-50">
-          <i data-lucide="trash-2" class="w-7 h-7 text-red-600 shrink-0"></i>
+          <i data-lucide="trash-2" class="w-7 h-7 text-red-700 shrink-0"></i>
           <span class="flex-1 min-w-0">
-            <span class="block text-xl text-red-600">Clear all data</span>
+            <span class="block text-xl text-red-700">Clear all data</span>
             <span class="block text-base text-slate-500">ลบข้อมูลออนไลน์ทั้งหมดใน Supabase (ต้องใส่รหัสผ่าน)</span>
           </span>
         </button>`) : ''}
@@ -189,12 +189,12 @@ const SettingsPage = {
           </span>
           <button onclick="SettingsPage.downloadBackup(${i})" aria-label="Download" title="Download" class="p-2 rounded-full text-blue-600 hover:bg-blue-50 shrink-0"><i data-lucide="download" class="w-4 h-4"></i></button>
           <button onclick="SettingsPage.restoreBackup(${i})" aria-label="Restore (กู้คืนทับข้อมูลออนไลน์)" title="Restore (กู้คืนทับข้อมูลออนไลน์)" class="p-2 rounded-full text-amber-600 hover:bg-amber-50 shrink-0"><i data-lucide="history" class="w-4 h-4"></i></button>
-          <button onclick="SettingsPage.emailBackup(this, ${i}, 'import')" aria-label="Send by e-mail" title="ส่งไฟล์นี้ไปที่ ${this.BACKUP_EMAIL}" class="p-2 rounded-full text-emerald-600 hover:bg-emerald-50 shrink-0"><i data-lucide="mail" class="w-4 h-4"></i></button>
-          <button onclick="SettingsPage.deleteBackup(${i})" aria-label="Delete" title="ลบชุดสำรองนี้" class="p-2 rounded-full text-rose-500 hover:bg-rose-50 shrink-0"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          <button onclick="SettingsPage.emailBackup(this, ${i}, 'import')" aria-label="Send by e-mail" title="ส่งไฟล์นี้ไปที่ ${this.BACKUP_EMAIL}" class="p-2 rounded-full text-emerald-700 hover:bg-emerald-50 shrink-0"><i data-lucide="mail" class="w-4 h-4"></i></button>
+          <button onclick="SettingsPage.deleteBackup(${i})" aria-label="Delete" title="ลบชุดสำรองนี้" class="p-2 rounded-full text-rose-700 hover:bg-rose-50 shrink-0"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
         </div>`).join('') : '<p class="text-sm text-slate-400 py-2">ยังไม่มีไฟล์สำรอง</p>';
       if (window.lucide) lucide.createIcons();
     } catch (err) {
-      box.innerHTML = `<p class="text-sm text-red-500 py-2">โหลดรายการไม่สำเร็จ: ${this.esc(err.message)}</p>`;
+      box.innerHTML = `<p class="text-sm text-red-700 py-2">โหลดรายการไม่สำเร็จ: ${this.esc(err.message)}</p>`;
     }
   },
 
@@ -222,12 +222,12 @@ const SettingsPage = {
           </span>
           <button onclick="SettingsPage.downloadGfs(${i})" aria-label="Download" title="Download" class="p-2 rounded-full text-blue-600 hover:bg-blue-50 shrink-0"><i data-lucide="download" class="w-4 h-4"></i></button>
           <button onclick="SettingsPage.restoreGfs(${i})" aria-label="Restore (กู้คืนทับข้อมูลออนไลน์)" title="Restore (กู้คืนทับข้อมูลออนไลน์)" class="p-2 rounded-full text-amber-600 hover:bg-amber-50 shrink-0"><i data-lucide="history" class="w-4 h-4"></i></button>
-          <button onclick="SettingsPage.emailBackup(this, ${i}, 'gfs')" aria-label="Send by e-mail" title="ส่งไฟล์นี้ไปที่ ${this.BACKUP_EMAIL}" class="p-2 rounded-full text-emerald-600 hover:bg-emerald-50 shrink-0"><i data-lucide="mail" class="w-4 h-4"></i></button>
-          <button onclick="SettingsPage.deleteGfs(${i})" aria-label="Delete" title="ลบชุดสำรองนี้" class="p-2 rounded-full text-rose-500 hover:bg-rose-50 shrink-0"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          <button onclick="SettingsPage.emailBackup(this, ${i}, 'gfs')" aria-label="Send by e-mail" title="ส่งไฟล์นี้ไปที่ ${this.BACKUP_EMAIL}" class="p-2 rounded-full text-emerald-700 hover:bg-emerald-50 shrink-0"><i data-lucide="mail" class="w-4 h-4"></i></button>
+          <button onclick="SettingsPage.deleteGfs(${i})" aria-label="Delete" title="ลบชุดสำรองนี้" class="p-2 rounded-full text-rose-700 hover:bg-rose-50 shrink-0"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
         </div>`).join('') : '<p class="text-sm text-slate-400 py-2">ยังไม่มีชุดสำรอง (ระบบจะสำรองครั้งแรกคืนนี้ หรือกด BACKUP NOW)</p>';
       if (window.lucide) lucide.createIcons();
     } catch (err) {
-      box.innerHTML = `<p class="text-sm text-red-500 py-2">โหลดรายการไม่สำเร็จ: ${this.esc(err.message)}</p>`;
+      box.innerHTML = `<p class="text-sm text-red-700 py-2">โหลดรายการไม่สำเร็จ: ${this.esc(err.message)}</p>`;
     }
   },
 
@@ -426,7 +426,7 @@ const SettingsPage = {
   },
 
   statusBadge(use) {
-    const cls = use === 1 ? 'bg-emerald-50 text-emerald-600' : use === 2 ? 'bg-slate-100 text-slate-500' : 'bg-rose-50 text-rose-500';
+    const cls = use === 1 ? 'bg-emerald-50 text-emerald-700' : use === 2 ? 'bg-slate-100 text-slate-500' : 'bg-rose-50 text-rose-700';
     return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${cls}">${this.STATUS[use] || use}</span>`;
   },
 
@@ -495,7 +495,7 @@ const SettingsPage = {
   formFooter(kind, id) {
     const btn = 'flex-1 py-2.5 rounded-lg text-sm font-medium';
     return `
-      ${id ? `<button onclick="SettingsPage.deleteItem('${kind}', ${id})" class="${btn} border border-rose-200 text-rose-500 hover:bg-rose-50">ลบ</button>` : ''}
+      ${id ? `<button onclick="SettingsPage.deleteItem('${kind}', ${id})" class="${btn} border border-rose-200 text-rose-700 hover:bg-rose-50">ลบ</button>` : ''}
       <button onclick="SettingsPage.closeForm()" class="${btn} border border-slate-200 text-slate-600 hover:bg-slate-50">ยกเลิก</button>
       <button id="f-save" onclick="SettingsPage.save${kind === 'card' ? 'Card' : 'Account'}(${id || 'null'})" class="${btn} bg-blue-500 hover:bg-blue-600 text-white">บันทึก</button>`;
   },
@@ -667,7 +667,7 @@ const SettingsPage = {
     } catch (err) {
       console.error('Import error:', err);
       show('Import ไม่สำเร็จ: ' + err.message);
-      progress.classList.replace('text-blue-600', 'text-red-500');
+      progress.classList.replace('text-blue-600', 'text-red-700');
     }
   },
 
@@ -701,7 +701,7 @@ const SettingsPage = {
               class="p-1 hover:bg-blue-50 rounded text-slate-400 hover:text-blue-500" title="แก้ไข">
               <i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
             <button onclick="SettingsPage.openCategoryForm(null,${ei},${top.id})"
-              class="p-1 hover:bg-emerald-50 rounded text-slate-400 hover:text-emerald-500" title="เพิ่มหมวดย่อย">
+              class="p-1 hover:bg-emerald-50 rounded text-slate-400 hover:text-emerald-700" title="เพิ่มหมวดย่อย">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i></button>
           </span>
         </div>
@@ -755,7 +755,7 @@ const SettingsPage = {
       ${this.field('ชื่อหมวดหมู่', this.input('f-cat-name', current?.name || ''))}`;
     const btn = 'flex-1 py-2.5 rounded-lg text-sm font-medium';
     const footer = `
-      ${!isNew ? `<button onclick="SettingsPage.deleteCategory(${id},${ei})" class="${btn} border border-rose-200 text-rose-500 hover:bg-rose-50">ลบ</button>` : ''}
+      ${!isNew ? `<button onclick="SettingsPage.deleteCategory(${id},${ei})" class="${btn} border border-rose-200 text-rose-700 hover:bg-rose-50">ลบ</button>` : ''}
       <button onclick="SettingsPage.closeForm()" class="${btn} border border-slate-200 text-slate-600 hover:bg-slate-50">ยกเลิก</button>
       <button id="f-save" onclick="SettingsPage.saveCategory(${id},${ei},${parentId})" class="${btn} bg-blue-500 hover:bg-blue-600 text-white">บันทึก</button>`;
     this.modalShell(title, body, footer);

@@ -77,7 +77,7 @@ const SummaryPage = {
   _shell(subHeader, body) {
     return `
       <div class="page-transition max-w-2xl mx-auto">
-        <div class="bg-[#2196f3] -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 -mt-2 sm:-mt-4 md:-mt-6 lg:mt-0 lg:rounded-t-2xl shadow-md">
+        <div class="bg-[#7239c4] -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 -mt-2 sm:-mt-4 md:-mt-6 lg:mt-0 lg:rounded-t-2xl shadow-md">
           <div class="flex items-center gap-3 px-4 pt-3">
             <button onclick="SummaryPage.back()" class="p-1 text-white hover:bg-white/20 rounded-full" aria-label="Back"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
             <h1 class="text-white text-xl font-medium">Summary</h1>
@@ -206,7 +206,7 @@ const SummaryPage = {
   },
 
   _totalLine(total, extra = '') {
-    const color = total > 0 ? 'text-[#2e9e3e]' : total < 0 ? 'text-[#e53935]' : 'text-slate-800';
+    const color = total > 0 ? 'text-[#1a6f2b]' : total < 0 ? 'text-[#c62828]' : 'text-slate-800';
     return `<div class="flex items-center justify-between gap-3 px-4 py-3">${extra || '<span></span>'}
       <p class="text-xl text-slate-800">Total: <span class="${color}">${this._money(total)}</span></p></div>`;
   },
@@ -218,8 +218,8 @@ const SummaryPage = {
   },
 
   // ===== Month categories (donut + legend) =====
-  PALETTE_EXPENSE: ['#f44336', '#03a9f4', '#4caf50', '#ff9800', '#ffeb3b', '#cddc39', '#7986cb', '#ec407a', '#ff7043', '#1e88e5', '#8bc34a', '#00897b', '#9c27b0', '#795548', '#607d8b'],
-  PALETTE_INCOME: ['#4caf50', '#03a9f4', '#f44336', '#ff9800', '#ffeb3b', '#cddc39', '#7986cb', '#ec407a', '#ff7043', '#1e88e5', '#8bc34a', '#00897b', '#9c27b0', '#795548', '#607d8b'],
+  PALETTE_EXPENSE: ['#f44336', '#03a9f4', '#4caf50', '#ff9800', '#ffeb3b', '#cddc39', '#7986cb', '#ec407a', '#ff7043', '#6a30bb', '#8bc34a', '#00897b', '#9c27b0', '#795548', '#607d8b'],
+  PALETTE_INCOME: ['#4caf50', '#03a9f4', '#f44336', '#ff9800', '#ffeb3b', '#cddc39', '#7986cb', '#ec407a', '#ff7043', '#6a30bb', '#8bc34a', '#00897b', '#9c27b0', '#795548', '#607d8b'],
 
   renderMonthCats(view) {
     const [from, to] = this._monthRange(view.ym);
@@ -250,7 +250,7 @@ const SummaryPage = {
         </div>
         <div class="bg-white rounded-3xl shadow-sm py-2">
           ${legend}
-          <p class="text-right px-4 py-3 text-xl text-slate-800">Total: <span class="${view.ei === 1 ? 'text-[#2e9e3e]' : 'text-[#e53935]'}">${this._money(sign * total)}</span></p>
+          <p class="text-right px-4 py-3 text-xl text-slate-800">Total: <span class="${view.ei === 1 ? 'text-[#1a6f2b]' : 'text-[#c62828]'}">${this._money(sign * total)}</span></p>
         </div>
       </div>`;
   },
@@ -295,7 +295,7 @@ const SummaryPage = {
     return `
       <div class="bg-[#eef6fd] px-2 py-3 border-b-8 border-slate-100">
         <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" role="img" aria-label="Cumulative total">
-          <polygon points="${x(0)},${base} ${line} ${x(days - 1)},${base}" fill="#bbdefb" />
+          <polygon points="${x(0)},${base} ${line} ${x(days - 1)},${base}" fill="#d5c2f3" />
           <polyline points="${line}" fill="none" stroke="#1e293b" stroke-width="2" />
           <line x1="${L}" y1="10" x2="${L}" y2="${H - B}" stroke="#1e293b" stroke-width="2" />
           <line x1="${L}" y1="${H - B}" x2="${W - 10}" y2="${H - B}" stroke="#1e293b" stroke-width="2" />
@@ -362,7 +362,7 @@ const SummaryPage = {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const b = buckets[d.getFullYear() * 12 + d.getMonth()] || { income: 0, expense: 0 };
       const total = b.income - b.expense;
-      const color = v => v > 0 ? 'text-[#2e9e3e]' : v < 0 ? 'text-[#e53935]' : 'text-slate-800';
+      const color = v => v > 0 ? 'text-[#1a6f2b]' : v < 0 ? 'text-[#c62828]' : 'text-slate-800';
       rows.push(`
         <div onclick="SummaryPage.showMonthOptions(${d.getFullYear()}, ${d.getMonth()})" class="px-5 py-4 border-b border-slate-200 cursor-pointer hover:bg-slate-50">
           <h3 class="font-bold text-slate-800 text-lg mb-2">${d.toLocaleString('en-US', { month: 'long', year: 'numeric' })}</h3>
@@ -378,7 +378,7 @@ const SummaryPage = {
     }
     return `${rows.join('')}
       <div class="p-5">
-        <button onclick="SummaryPage.loadMore()" class="w-full py-3 rounded-full bg-[#42a5f5] hover:bg-[#2196f3] text-white font-medium">Load more</button>
+        <button onclick="SummaryPage.loadMore()" class="w-full py-3 rounded-full bg-[#8455d0] hover:bg-[#7239c4] text-white font-medium">Load more</button>
       </div>`;
   },
 
@@ -448,7 +448,7 @@ const SummaryPage = {
   renderCategories() {
     const c = this.cat;
     const sign = c.ei === 1 ? 1 : -1;
-    const valColor = c.ei === 1 ? 'text-[#2e9e3e]' : 'text-[#e53935]';
+    const valColor = c.ei === 1 ? 'text-[#1a6f2b]' : 'text-[#c62828]';
     const sums = this._sumByCategory(c.from, c.to);
     const prev = c.compare ? this._sumByCategory(...this._previousRange()) : null;
     const tree = this._categoryTree(sums);
@@ -519,7 +519,7 @@ const SummaryPage = {
           </select>
         </div>
         <label class="flex items-center gap-3 text-lg text-slate-800 cursor-pointer">
-          <input type="checkbox" ${c.compare ? 'checked' : ''} onchange="SummaryPage.setFilter('compare', this.checked)" class="w-6 h-6 accent-[#2196f3]">
+          <input type="checkbox" ${c.compare ? 'checked' : ''} onchange="SummaryPage.setFilter('compare', this.checked)" class="w-6 h-6 accent-[#7239c4]">
           Compare with the previous period
         </label>
       </div>

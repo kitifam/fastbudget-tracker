@@ -8,7 +8,7 @@ const {
 const RING_COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#eab308', '#6366f1', '#84cc16', '#0ea5e9'];
 // tiles around the ring: top row, both sides, bottom row
 const RING_SLOTS = [[1, 1], [2, 1], [3, 1], [4, 1], [1, 2], [4, 2], [1, 3], [4, 3], [1, 4], [2, 4], [3, 4], [4, 4]];
-const BLUE_PALETTE = ['#0D47A1', '#1565C0', '#1976D2', '#1E88E5', '#2196F3', '#42A5F5', '#64B5F6', '#90CAF9', '#BBDEFB', '#E3F2FD'];
+const BLUE_PALETTE = ['#3a1070', '#4a148c', '#6229b0', '#6a30bb', '#7239c4', '#8455d0', '#9670dc', '#b89bea', '#d5c2f3', '#e9defa'];
 const ORANGE_PALETTE = ['#E65100', '#EF6C00', '#F57C00', '#FB8C00', '#FF9800', '#FFA726', '#FFB74D', '#FFCC80', '#FFE0B2', '#FFF3E0'];
 const OVERVIEW_TX_RULES = window.TransactionRules;
 
@@ -869,12 +869,12 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
             </ResponsiveContainer>
           </div>
           <dl className="flex-1 min-w-0 grid grid-cols-[auto_1fr] gap-x-1 sm:gap-x-2 gap-y-0.5 text-xs md:text-sm">
-            <dt {...pick('income')} title="Income" aria-label="Income" className="flex items-center"><i key="inc" data-lucide="arrow-down-left" className="w-4 h-4 text-emerald-500"></i></dt>
-            <dd {...pick('income')} className={`text-right font-medium truncate ${month.income ? 'text-emerald-600' : 'text-slate-700'}`}>{money0(month.income)}</dd>
-            <dt {...pick('expense')} title="Expenses" aria-label="Expenses" className="flex items-center"><i key="exp" data-lucide="arrow-up-right" className="w-4 h-4 text-rose-500"></i></dt>
-            <dd {...pick('expense')} className={`text-right font-medium truncate ${month.expense ? 'text-rose-600' : 'text-slate-700'}`}>{month.expense ? '-' : ''}{money0(month.expense)}</dd>
+            <dt {...pick('income')} title="Income" aria-label="Income" className="flex items-center"><i key="inc" data-lucide="arrow-down-left" className="w-4 h-4 text-emerald-700"></i></dt>
+            <dd {...pick('income')} className={`text-right font-medium truncate ${month.income ? 'text-emerald-700' : 'text-slate-700'}`}>{money0(month.income)}</dd>
+            <dt {...pick('expense')} title="Expenses" aria-label="Expenses" className="flex items-center"><i key="exp" data-lucide="arrow-up-right" className="w-4 h-4 text-rose-700"></i></dt>
+            <dd {...pick('expense')} className={`text-right font-medium truncate ${month.expense ? 'text-rose-700' : 'text-slate-700'}`}>{month.expense ? '-' : ''}{money0(month.expense)}</dd>
             <dt title="Total" aria-label="Total" className="flex items-center"><i key="tot" data-lucide="equal" className="w-4 h-4 text-slate-500"></i></dt>
-            <dd className={`text-right font-bold truncate ${month.total > 0 ? 'text-emerald-600' : month.total < 0 ? 'text-rose-600' : 'text-slate-700'}`}>{money0(month.total)}</dd>
+            <dd className={`text-right font-bold truncate ${month.total > 0 ? 'text-emerald-700' : month.total < 0 ? 'text-rose-700' : 'text-slate-700'}`}>{money0(month.total)}</dd>
           </dl>
         </div>
       </div>
@@ -976,7 +976,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
     : <>{chartSpan}{metricChip(chartMode === 'income' ? 'Income' : 'Expense')}</>;
 
   return (
-    <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-[1400px] mx-auto p-2 sm:p-4 rounded-3xl min-h-[600px]" style={{ background: 'linear-gradient(180deg, #2196f3 0px, #64b5f6 160px, #e3f2fd 380px, #f8fafc 560px)' }}>
+    <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-[1400px] mx-auto p-2 sm:p-4 rounded-3xl min-h-[600px]" style={{ background: 'linear-gradient(180deg, #7239c4 0px, #9670dc 160px, #e9defa 380px, #f8fafc 560px)' }}>
 
       {/* Loading Toast (top-right) */}
       {isLoading && (
@@ -1100,7 +1100,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
               <p className="text-lg text-slate-800 truncate">{a.name}</p>
               <p className="text-sm text-slate-500">Last used: {a.lastUsed ? mdy(a.lastUsed) : '-'}</p>
             </div>
-            <p className={`text-xl font-medium shrink-0 ${a.balance < 0 ? 'text-red-600' : 'text-green-700'}`}>฿{money2(a.balance)}</p>
+            <p className={`text-xl font-medium shrink-0 ${a.balance < 0 ? 'text-red-700' : 'text-green-700'}`}>฿{money2(a.balance)}</p>
           </div>
         ))}
       </div>
@@ -1145,7 +1145,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                 <p className="text-lg text-slate-800 truncate">{r.name}</p>
                 <p className="text-sm text-slate-500">{r.date.replace(/-/g, '/')}<span dangerouslySetInnerHTML={{ __html: BillsPage.whenBadge(r, bills.today) }} /></p>
               </div>
-              <p className={`text-lg shrink-0 ${r.direction === 'income' ? 'text-green-700' : 'text-red-600'}`}>{BillsPage.amountText(r) || <span className="text-sm text-slate-500">{r.sub}</span>}</p>
+              <p className={`text-lg shrink-0 ${r.direction === 'income' ? 'text-green-700' : 'text-red-700'}`}>{BillsPage.amountText(r) || <span className="text-sm text-slate-500">{r.sub}</span>}</p>
             </div>
           ))}
       </div>
@@ -1189,7 +1189,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                     })}
                   </Bar>
                 ) : null}
-                {effCfg.savings === 'show' && <Line yAxisId="percent" type="monotone" dataKey="SavingsRate" name="SavingsRate" stroke="#2196F3" strokeWidth={2} strokeDasharray="5 5" dot={{ r: 3, fill: '#2196F3' }} label={renderSavingsLabel} />}
+                {effCfg.savings === 'show' && <Line yAxisId="percent" type="monotone" dataKey="SavingsRate" name="SavingsRate" stroke="#7239c4" strokeWidth={2} strokeDasharray="5 5" dot={{ r: 3, fill: '#7239c4' }} label={renderSavingsLabel} />}
                 {effCfg.net === 'show' && <Line yAxisId="money" type="monotone" dataKey="Net" stroke="#4A148C" strokeWidth={2} dot={{ r: 3, fill: '#4A148C' }} />}
               </ComposedChart>
             </ResponsiveContainer>
@@ -1284,8 +1284,8 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                 ))}
               </svg>
               <div className="relative text-center leading-tight pointer-events-none">
-                <div className="text-sm font-bold text-rose-600">{money0(periodTotal('expense'))}</div>
-                <div className="text-sm font-bold text-emerald-600">{money0(periodTotal('income'))}</div>
+                <div className="text-sm font-bold text-rose-700">{money0(periodTotal('expense'))}</div>
+                <div className="text-sm font-bold text-emerald-700">{money0(periodTotal('income'))}</div>
               </div>
             </div>
             {ringItems.map((d, i) => (
@@ -1402,7 +1402,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
             </button>
           ) : <span></span>}
           <p className="text-xs font-bold text-slate-500 whitespace-nowrap">
-            Total: <span className={tableTotal < 0 ? 'text-rose-600' : 'text-emerald-600'}>{tableTotal < 0 ? '-' : ''}฿{money2(Math.abs(tableTotal))}</span>
+            Total: <span className={tableTotal < 0 ? 'text-rose-700' : 'text-emerald-700'}>{tableTotal < 0 ? '-' : ''}฿{money2(Math.abs(tableTotal))}</span>
           </p>
         </div>
 
@@ -1466,7 +1466,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                     <p className="text-slate-400 text-xs truncate max-w-[150px] italic">{t.note || '-'}</p>
                   </td>
                   <td className="px-4 py-3 text-right last:rounded-r-xl">
-                    <span className={`font-black ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                    <span className={`font-black ${t.type === 'income' ? 'text-emerald-700' : 'text-rose-700'}`}>
                       {t.type === 'income' ? '+' : '-'}{formatMoney(t.amount)}
                     </span>
                   </td>
@@ -1501,7 +1501,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
                     {t.from_or_to && <span className="text-[11px] font-bold text-blue-600 ml-1"> • {t.from_or_to}</span>}
                     {t.note && <span className="text-[10px] font-normal text-slate-400 ml-1 italic truncate"> - {t.note}</span>}
                   </h5>
-                  <span className={`text-sm font-black whitespace-nowrap ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                  <span className={`text-sm font-black whitespace-nowrap ${t.type === 'income' ? 'text-emerald-700' : 'text-rose-700'}`}>
                     {t.type === 'income' ? '+' : '-'}{formatMoney(t.amount)}
                   </span>
                 </div>
@@ -1708,7 +1708,7 @@ window.OverviewPage = {
       if (scroll) [400, 1200].forEach(ms => setTimeout(() => window.scrollTo(0, scroll), ms));
     } catch (e) {
       console.error(e);
-      container.innerHTML = `<div class="p-8 text-center text-red-500">Error loading Overview: ${e.message}</div>`;
+      container.innerHTML = `<div class="p-8 text-center text-red-700">Error loading Overview: ${e.message}</div>`;
     }
   },
 

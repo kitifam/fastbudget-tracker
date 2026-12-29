@@ -183,11 +183,11 @@ window.TransactionsPage = {
             .swipe-content { position: relative; background: white; z-index: 2; transition: transform 0.2s ease-out; will-change: transform; }
             .swipe-action { position: absolute; right: 0; top: 0; bottom: 0; width: 80px; background: #f43f5e; color: white;
               display: flex; align-items: center; justify-content: center; z-index: 1; font-weight: bold; font-size: 12px; }
-            .swipe-duplicate { right: 80px; background: #2196f3; }
+            .swipe-duplicate { right: 80px; background: #7239c4; }
             .swiped .swipe-content { transform: translateX(-160px); }
           </style>
           <div class="sticky top-[61px] lg:top-0 z-20 shadow-md">
-            <div class="bg-[#2196f3] px-3 py-3 flex items-center justify-between">
+            <div class="bg-[#7239c4] px-3 py-3 flex items-center justify-between">
               <div class="flex items-center gap-2">
                 ${this.previousPage && this.previousPage !== 'transactions' ? `
                   <button onclick="TransactionsPage.goBack()" class="p-2 text-white hover:bg-white/10 rounded-full" aria-label="Back">
@@ -227,7 +227,7 @@ window.TransactionsPage = {
                 </button>
             </div>
             <button id="fab-main-btn" onclick="TransactionsPage.toggleQuickAddMenu()"
-              class="w-14 h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center bg-[#2196f3] text-white shadow-2xl transition-all duration-300 active:scale-90">
+              class="w-14 h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center bg-[#7239c4] text-white shadow-2xl transition-all duration-300 active:scale-90">
               <span class="icon-wrapper flex items-center justify-center"><i data-lucide="plus" class="w-8 h-8 md:w-9 md:h-9"></i></span>
             </button>
           </div>
@@ -279,7 +279,7 @@ window.TransactionsPage = {
         const f = this.filters;
         if (f.dateFrom || f.dateTo) {
             return `
-              <div class="bg-[#2196f3] border-t border-white/20 py-3 px-5 text-white text-sm flex items-center justify-between">
+              <div class="bg-[#7239c4] border-t border-white/20 py-3 px-5 text-white text-sm flex items-center justify-between">
                 <span class="flex items-center gap-2"><i data-lucide="calendar" class="w-4 h-4"></i>${f.dateFrom || '...'} - ${f.dateTo || '...'}</span>
                 <span class="flex items-center gap-2">
                   ${this._renderAmountSort()}
@@ -289,7 +289,7 @@ window.TransactionsPage = {
         }
         if (this._hasSearch()) {
             return `
-              <div class="bg-[#2196f3] border-t border-white/20 py-3 px-5 text-white flex items-center justify-between">
+              <div class="bg-[#7239c4] border-t border-white/20 py-3 px-5 text-white flex items-center justify-between">
                 <span class="flex items-center gap-2 text-base"><i data-lucide="search" class="w-5 h-5"></i>ผลการค้นหา</span>
                 <span class="flex items-center gap-2">
                   ${this._renderAmountSort()}
@@ -302,8 +302,8 @@ window.TransactionsPage = {
               <i data-lucide="${icon}" class="w-8 h-8"></i>
             </button>`;
         return `
-          ${f.cycle ? `<p class="bg-[#2196f3] text-center text-white font-bold tracking-wide uppercase px-4">${this._esc(f.cycle.name)}</p>` : ''}
-          <div class="relative bg-[#2196f3] pb-2 px-4 flex items-center justify-center gap-1 sm:gap-2 text-white">
+          ${f.cycle ? `<p class="bg-[#7239c4] text-center text-white font-bold tracking-wide uppercase px-4">${this._esc(f.cycle.name)}</p>` : ''}
+          <div class="relative bg-[#7239c4] pb-2 px-4 flex items-center justify-center gap-1 sm:gap-2 text-white">
             ${arrow(-1, 'chevron-left', 'Previous')}
             <span class="text-xl sm:text-2xl min-w-[170px] sm:min-w-[240px] text-center whitespace-nowrap">${this._periodLabel()}</span>
             ${arrow(1, 'chevron-right', 'Next')}
@@ -318,7 +318,7 @@ window.TransactionsPage = {
         }[this.filters.amountSort] || ['arrow-up-down', 'เรียงตามจำนวนเงิน'];
         return `
             <button onclick="TransactionsPage.cycleAmountSort()" title="${label}" aria-label="${label}"
-              class="w-8 h-8 rounded-full flex items-center justify-center ${this.filters.amountSort ? 'bg-white text-[#2196f3] shadow-md' : 'bg-white/20 text-white hover:bg-white/30'}">
+              class="w-8 h-8 rounded-full flex items-center justify-center ${this.filters.amountSort ? 'bg-white text-[#7239c4] shadow-md' : 'bg-white/20 text-white hover:bg-white/30'}">
               <i data-lucide="${icon}" class="w-4 h-4"></i>
             </button>`;
     },
@@ -343,7 +343,7 @@ window.TransactionsPage = {
         const f = this.filters;
         if (f.cycle || f.dateFrom || f.dateTo || this._hasSearch()) return '';
         const off = onBlue ? 'text-white hover:bg-white/10' : 'text-slate-500 hover:bg-slate-100';
-        const on = onBlue ? 'bg-white text-[#2196f3] shadow-md' : 'bg-[#2196f3] text-white shadow-md';
+        const on = onBlue ? 'bg-white text-[#7239c4] shadow-md' : 'bg-[#7239c4] text-white shadow-md';
         return [['weeks', 'W', 'Weekly'], ['months', 'M', 'Monthly'], ['years', 'Y', 'Yearly']].map(([p, letter, name]) => `
             <button onclick="TransactionsPage.setPeriod('${p}')" title="${name}" aria-label="${name}" aria-pressed="${f.period === p}"
               class="w-8 h-8 rounded-full flex items-center justify-center ${f.period === p ? on : off}">
@@ -359,10 +359,10 @@ window.TransactionsPage = {
         const [a, b] = this._periodRange();
         const md = x => `${String(x.getMonth() + 1).padStart(2, '0')}/${String(x.getDate()).padStart(2, '0')}`;
         const net = this.transactions.filter(tx => !window.TransactionRules.isTransferLike(tx)).reduce((s, tx) => s + this._signed(tx), 0);
-        const tone = v => v < 0 ? 'text-red-600' : v > 0 ? 'text-green-700' : 'text-slate-800';
+        const tone = v => v < 0 ? 'text-red-700' : v > 0 ? 'text-green-700' : 'text-slate-800';
         return `
           <div class="px-4 py-3 text-right text-xl text-slate-800 border-b border-slate-100">
-            <p>Amount due: <span class="${c.outstanding > 0 ? 'text-red-600' : 'text-green-700'}">${this._money(c.outstanding)}</span></p>
+            <p>Amount due: <span class="${c.outstanding > 0 ? 'text-red-700' : 'text-green-700'}">${this._money(c.outstanding)}</span></p>
             <p>Period (${md(a)}-${md(b)}): <span class="${tone(net)}">${this._money(net)}</span></p>
           </div>`;
     },
@@ -575,7 +575,7 @@ window.TransactionsPage = {
 
     _groupHeader(label, txs) {
         const total = txs.reduce((s, t) => s + this._signed(t), 0);
-        const color = total > 0 ? 'text-[#2e9e3e]' : total < 0 ? 'text-[#e53935]' : 'text-slate-800';
+        const color = total > 0 ? 'text-[#1a6f2b]' : total < 0 ? 'text-[#c62828]' : 'text-slate-800';
         return `
           <div class="bg-[#eeeeee] px-5 pt-3 pb-2">
             <p class="text-center text-lg font-bold text-slate-800">${label}</p>
@@ -628,7 +628,7 @@ window.TransactionsPage = {
     _renderTransactionRow(tx) {
         const isTransfer = window.TransactionRules.isTransferLike(tx);
         const iconName = tx.categories?.icon;
-        const color = isTransfer ? '#2196f3' : this._categoryColor(iconName);
+        const color = isTransfer ? '#7239c4' : this._categoryColor(iconName);
         const icon = isTransfer ? 'arrow-right-left' : this._safeIcon(iconName || 'tag');
         const signed = this._signed(tx);
         const [y, m, d] = tx.date.split('-');
@@ -668,13 +668,13 @@ window.TransactionsPage = {
                             <p class="text-sm text-slate-500 flex items-center justify-end gap-1">
                                 <button onclick="event.stopPropagation(); TransactionsPage.toggleCheck('${tx.id}')"
                                         title="${tx.is_checked ? 'Checked' : 'Not checked'}"
-                                        class="${tx.is_checked ? 'text-emerald-500' : 'text-slate-300 hover:text-slate-500'}">
+                                        class="${tx.is_checked ? 'text-emerald-700' : 'text-slate-300 hover:text-slate-500'}">
                                     <i data-lucide="${tx.is_checked ? 'check-circle-2' : 'circle'}" class="w-4 h-4"></i>
                                 </button>
                                 ${m}/${d}/${y}
                             </p>
                         </div>
-                        <span class="w-1.5 self-stretch ${isTransfer ? 'bg-[#2196f3]' : tx.type === 'income' ? 'bg-[#43a047]' : 'bg-[#e53935]'}"></span>
+                        <span class="w-1.5 self-stretch ${isTransfer ? 'bg-[#7239c4]' : tx.type === 'income' ? 'bg-[#43a047]' : 'bg-[#e53935]'}"></span>
                     </div>
                 </div>
             </div>`;
@@ -709,7 +709,7 @@ window.TransactionsPage = {
               ${body}
               <div class="grid grid-cols-2 gap-4 mt-6">
                 <button onclick="document.getElementById('${id}').remove()" class="py-3 border border-slate-400 rounded-full font-bold tracking-widest text-slate-700">CANCEL</button>
-                <button onclick="${onSave}" class="py-3 bg-[#2196f3] text-white rounded-full font-bold tracking-widest">SAVE</button>
+                <button onclick="${onSave}" class="py-3 bg-[#7239c4] text-white rounded-full font-bold tracking-widest">SAVE</button>
               </div>
             </div>
           </div>`);
@@ -723,7 +723,7 @@ window.TransactionsPage = {
     },
 
     _chipClass(on) {
-        return `px-6 py-2.5 rounded-full text-base ${on ? 'bg-[#bbdefb] text-slate-800' : 'bg-slate-200 text-slate-600'}`;
+        return `px-6 py-2.5 rounded-full text-base ${on ? 'bg-[#d5c2f3] text-slate-800' : 'bg-slate-200 text-slate-600'}`;
     },
 
     openFilter() {
@@ -766,9 +766,9 @@ window.TransactionsPage = {
     openSearch() {
         const a = this.filters.adv || {};
         const box = 'w-full bg-[#f5f5f5] rounded-xl px-4 py-3 text-base text-slate-800 text-center focus:outline-none';
-        const outline = 'w-full border border-slate-400 rounded-xl px-4 py-3 text-base text-center focus:outline-none focus:border-[#2196f3]';
+        const outline = 'w-full border border-slate-400 rounded-xl px-4 py-3 text-base text-center focus:outline-none focus:border-[#7239c4]';
         const check = (id, label, on) => `<label class="flex items-center gap-4 text-xl text-slate-800 mt-4 mb-2">
-            <input type="checkbox" id="${id}" ${on ? 'checked' : ''} class="w-6 h-6 accent-[#2196f3]">${label}</label>`;
+            <input type="checkbox" id="${id}" ${on ? 'checked' : ''} class="w-6 h-6 accent-[#7239c4]">${label}</label>`;
         const tree = DB.buildCategoryTree(this.categories.filter(c => !DB.isTransferCategory(c.name)));
         const catOpts = ['income', 'expense'].map(type => `<optgroup label="${type === 'income' ? 'Income' : 'Expense'}">${tree.filter(r => r.type === type).map(r =>
             `<option value="${r.id}" ${String(a.category?.id) === String(r.id) ? 'selected' : ''}>${this._esc(r.name)}</option>` +
@@ -1057,13 +1057,13 @@ window.TransactionsPage = {
 
                 <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">ประเภทรายการ</h3>
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
-                    <button onclick="TransactionsPage.handleQuickAdd('income')" class="flex flex-col items-center gap-3 p-4 rounded-2xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all">
+                    <button onclick="TransactionsPage.handleQuickAdd('income')" class="flex flex-col items-center gap-3 p-4 rounded-2xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-all">
                         <div class="w-12 h-12 rounded-full bg-emerald-500 text-white flex items-center justify-center">
                             <i data-lucide="trending-up" class="w-6 h-6"></i>
                         </div>
                         <span class="font-bold text-sm">Income</span>
                     </button>
-                    <button onclick="TransactionsPage.handleQuickAdd('expense')" class="flex flex-col items-center gap-3 p-4 rounded-2xl bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all">
+                    <button onclick="TransactionsPage.handleQuickAdd('expense')" class="flex flex-col items-center gap-3 p-4 rounded-2xl bg-rose-50 text-rose-700 hover:bg-rose-100 transition-all">
                         <div class="w-12 h-12 rounded-full bg-rose-500 text-white flex items-center justify-center">
                             <i data-lucide="trending-down" class="w-6 h-6"></i>
                         </div>
@@ -1138,7 +1138,7 @@ window.TransactionsPage = {
                             const cat = this.categories.find(c => String(c.id) === String(t.category_id));
                             const color = cat?.color || '#94a3b8';
                             const icon = this._safeIcon(cat?.icon || t.categories?.icon || 'layout-template');
-                            const typeColors = { income: '#4caf50', expense: '#f44336', transfer: '#2196f3' };
+                            const typeColors = { income: '#4caf50', expense: '#f44336', transfer: '#7239c4' };
                             const typeDot = typeColors[t.type] || '#94a3b8';
                             return `
                                 <button onclick="TransactionsPage.applyTemplate('${t.id}')"
@@ -1175,23 +1175,23 @@ window.TransactionsPage = {
             income: { 
                 title: 'New income', 
                 headerBg: 'bg-[#4caf50]', 
-                actionColor: 'text-[#4caf50]', 
+                actionColor: 'text-[#1a6f2b]', 
                 btnBg: 'bg-[#4caf50]',
                 pastelBg: 'bg-[#f1f8e9]'
             },
             expense: { 
                 title: 'New expense', 
                 headerBg: 'bg-[#f44336]', 
-                actionColor: 'text-[#f44336]', 
+                actionColor: 'text-[#c62828]', 
                 btnBg: 'bg-[#f44336]',
                 pastelBg: 'bg-[#ffebee]'
             },
             transfer: { 
                 title: tx.payCard ? 'Pay credit card' : 'Transfer money', 
-                headerBg: 'bg-[#2196f3]', 
-                actionColor: 'text-[#2196f3]', 
-                btnBg: 'bg-[#2196f3]',
-                pastelBg: 'bg-[#e3f2fd]'
+                headerBg: 'bg-[#7239c4]', 
+                actionColor: 'text-[#7239c4]', 
+                btnBg: 'bg-[#7239c4]',
+                pastelBg: 'bg-[#e9defa]'
             }
         };
         const active = config[tx.type] || config.expense;
@@ -1264,7 +1264,7 @@ window.TransactionsPage = {
                                 </select>
                             </div>
                         </div>
-                        <div id="m-account-bal-container" class="pl-14 -mt-3 text-xs font-bold text-emerald-500">
+                        <div id="m-account-bal-container" class="pl-14 -mt-3 text-xs font-bold text-emerald-700">
                              <span id="m-account-bal-label"></span>
                         </div>
 
@@ -1283,7 +1283,7 @@ window.TransactionsPage = {
                                     </select>
                                 </div>
                             </div>
-                            <div class="pl-14 -mt-3 text-xs font-bold text-rose-500">
+                            <div class="pl-14 -mt-3 text-xs font-bold text-rose-700">
                                 <span id="m-account-to-bal-label"></span>
                                 <span id="m-card-pay-label" class="hidden ml-2 text-violet-600">จ่ายบัตรเครดิต</span>
                             </div>
@@ -1357,7 +1357,7 @@ window.TransactionsPage = {
                         CANCEL
                     </button>
                     ${tx.id ? `<button onclick="TransactionsPage.deleteTransaction('${tx.id}')"
-                            class="py-4 border border-rose-300 rounded-full font-bold text-rose-500 hover:bg-rose-50 active:scale-95 transition-all">
+                            class="py-4 border border-rose-300 rounded-full font-bold text-rose-700 hover:bg-rose-50 active:scale-95 transition-all">
                         DELETE
                     </button>` : ''}
                     <button id="m-save-btn" onclick="TransactionsPage.saveTransaction('${tx.id || ''}')"  
@@ -1385,7 +1385,7 @@ window.TransactionsPage = {
         const fromBalLabel = document.getElementById('m-account-bal-label');
         if (fromBalLabel) {
             fromBalLabel.textContent = fromId ? `(Balance: ฿${Math.round(fromBal).toLocaleString()})` : '';
-            fromBalLabel.className = fromBal < 0 ? 'text-rose-500 ml-1' : 'text-blue-500 ml-1';
+            fromBalLabel.className = fromBal < 0 ? 'text-rose-700 ml-1' : 'text-blue-500 ml-1';
         }
 
         if (!toSelect) return;

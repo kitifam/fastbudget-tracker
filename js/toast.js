@@ -22,11 +22,11 @@ const Toast = {
     const toast = document.createElement('div');
 
     const colors = {
-      success: 'bg-emerald-500 text-white',
-      error: 'bg-red-500 text-white',
-      info: 'bg-blue-500 text-white',
-      warning: 'bg-amber-500 text-white',
-      caution: 'bg-yellow-500 text-slate-900'
+      success: 'bg-emerald-100 text-emerald-900',
+      error: 'bg-red-100 text-red-900',
+      info: 'bg-blue-100 text-blue-900',
+      warning: 'bg-amber-100 text-amber-900',
+      caution: 'bg-yellow-100 text-yellow-900'
     };
 
     const icons = {
@@ -38,7 +38,7 @@ const Toast = {
     };
 
     toast.className = `
-      ${colors[type] || colors.info} px-4 py-3 rounded-lg shadow-lg relative
+      ${colors[type] || colors.info} px-4 py-3 rounded-2xl shadow-lg relative overflow-hidden
       flex items-center gap-2 min-w-72
       transform translate-x-full opacity-0
       transition-all duration-300 ease-out
@@ -50,16 +50,8 @@ const Toast = {
       ${isPersistent ? '<button class="toast-close ml-1 p-0.5 rounded hover:opacity-75 shrink-0 flex items-center"><i data-lucide="x" class="w-4 h-4"></i></button>' : ''}
     `;
 
-    const progressColor = {
-      success: 'rgba(255,255,255,0.95)',
-      error: 'rgba(255,255,255,0.95)',
-      warning: 'rgba(255,255,255,0.95)',
-      caution: 'rgba(15,23,42,0.85)',
-      info: 'rgba(255,255,255,0.95)',
-    };
     const progress = document.createElement('div');
-    progress.className = 'absolute left-0 right-0 bottom-0 h-1 rounded-b-lg';
-    progress.style.background = progressColor[type] || progressColor.info;
+    progress.className = 'absolute left-0 right-0 bottom-0 h-1 bg-current opacity-40';
     progress.style.transformOrigin = 'left center';
     progress.style.transform = 'scaleX(1)';
     progress.style.transition = 'transform 0.05s linear';

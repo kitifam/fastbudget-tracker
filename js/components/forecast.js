@@ -78,7 +78,7 @@ window.ForecastPage = {
 
     } catch(e) {
       console.error('ForecastPage:', e);
-      container.innerHTML = `<div class="p-8 text-center text-red-500">ไม่สามารถโหลดข้อมูลได้: ${e.message}</div>`;
+      container.innerHTML = `<div class="p-8 text-center text-red-700">ไม่สามารถโหลดข้อมูลได้: ${e.message}</div>`;
     }
   },
 
@@ -375,7 +375,7 @@ window.ForecastPage = {
   },
 
   _renderRunway(r) {
-    const netColor  = r.monthlyNet >= 0 ? 'text-emerald-600' : 'text-rose-600';
+    const netColor  = r.monthlyNet >= 0 ? 'text-emerald-700' : 'text-rose-700';
     const efColor   = !r.emergencyMonths ? 'bg-slate-200'
                     : r.emergencyMonths >= 6 ? 'bg-emerald-500'
                     : r.emergencyMonths >= 3 ? 'bg-amber-500' : 'bg-rose-500';
@@ -386,8 +386,8 @@ window.ForecastPage = {
     const rows = r.monthlyData.map(d => `
       <tr class="border-b border-slate-50">
         <td class="px-4 py-2.5 text-sm font-medium text-slate-700">${d.label}</td>
-        <td class="px-4 py-2.5 text-sm text-emerald-600 text-right font-number">+${Format.money(d.income)}</td>
-        <td class="px-4 py-2.5 text-sm text-rose-600 text-right font-number">-${Format.money(d.expense)}</td>
+        <td class="px-4 py-2.5 text-sm text-emerald-700 text-right font-number">+${Format.money(d.income)}</td>
+        <td class="px-4 py-2.5 text-sm text-rose-700 text-right font-number">-${Format.money(d.expense)}</td>
         <td class="px-4 py-2.5 text-sm font-bold text-right font-number ${d.net >= 0 ? 'text-emerald-700' : 'text-rose-700'}">
           ${d.net >= 0 ? '+' : ''}${Format.money(d.net)}
         </td>
@@ -501,7 +501,7 @@ window.ForecastPage = {
             <div>
               <div class="flex justify-between text-[10px] text-slate-400 mb-1">
                 <span>Utilization</span>
-                <span class="${c.utilPct >= 80 ? 'text-rose-500 font-bold' : ''}">${utilPct.toFixed(0)}% / ${Format.money(c.limit)}</span>
+                <span class="${c.utilPct >= 80 ? 'text-rose-700 font-bold' : ''}">${utilPct.toFixed(0)}% / ${Format.money(c.limit)}</span>
               </div>
               <div class="w-full bg-slate-100 rounded-full h-2">
                 <div class="h-2 rounded-full ${utilColor} transition-all" style="width:${utilPct}%"></div>
@@ -527,10 +527,10 @@ window.ForecastPage = {
 
   _renderForecast(f) {
     const trendIcon = { up: 'trending-up', down: 'trending-down', flat: 'minus' };
-    const trendColor = { up: 'text-rose-500', down: 'text-emerald-500', flat: 'text-slate-400' };
-    const cvLabel = cv => cv < 0.15 ? ['เสถียร', 'text-emerald-600', 'bg-emerald-50']
+    const trendColor = { up: 'text-rose-700', down: 'text-emerald-700', flat: 'text-slate-400' };
+    const cvLabel = cv => cv < 0.15 ? ['เสถียร', 'text-emerald-700', 'bg-emerald-50']
                         : cv < 0.40 ? ['ปานกลาง', 'text-amber-600', 'bg-amber-50']
-                        : ['ผันผวน', 'text-rose-600', 'bg-rose-50'];
+                        : ['ผันผวน', 'text-rose-700', 'bg-rose-50'];
 
     const maxForecast = f.items[0]?.forecast || 1;
 
@@ -645,8 +645,8 @@ window.ForecastPage = {
           </div>
           <div class="text-right hidden sm:block">
             <p class="text-[10px] text-slate-400">Fixed expense/เดือน</p>
-            <p class="text-sm font-bold text-rose-600">${Format.money(totalFixedExpense)}</p>
-            ${totalFixedIncome > 0 ? `<p class="text-[10px] text-emerald-600 font-medium">+รายรับ ${Format.money(totalFixedIncome)}</p>` : ''}
+            <p class="text-sm font-bold text-rose-700">${Format.money(totalFixedExpense)}</p>
+            ${totalFixedIncome > 0 ? `<p class="text-[10px] text-emerald-700 font-medium">+รายรับ ${Format.money(totalFixedIncome)}</p>` : ''}
           </div>
         </div>
         <div class="overflow-x-auto">

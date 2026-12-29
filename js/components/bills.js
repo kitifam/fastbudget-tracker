@@ -34,7 +34,7 @@ const BillsPage = {
 
         return `
         <div class="page-transition max-w-2xl mx-auto">
-          <div class="bg-[#2196f3] -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 -mt-2 sm:-mt-4 md:-mt-6 lg:mt-0 lg:rounded-t-2xl shadow-md px-4 py-4 flex items-center">
+          <div class="bg-[#7239c4] -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 -mt-2 sm:-mt-4 md:-mt-6 lg:mt-0 lg:rounded-t-2xl shadow-md px-4 py-4 flex items-center">
             <h1 class="flex-1 text-white text-xl font-medium">Bills</h1>
             <button onclick="BillsPage.pickImport()" title="Import Easy Bills Reminder (.xml)" aria-label="Import .xml"
               class="p-2 rounded-full text-white hover:bg-white/20"><i data-lucide="upload" class="w-6 h-6"></i></button>
@@ -46,7 +46,7 @@ const BillsPage = {
                 : '<p class="text-center text-slate-400 py-10">ไม่มีรายการเตือน</p>'}
           </div>
           <button onclick="BillsPage.openForm()" aria-label="Add bill"
-            class="fixed bottom-6 right-6 z-30 w-16 h-16 rounded-2xl bg-[#2196f3] hover:bg-[#1e88e5] text-white shadow-xl flex items-center justify-center">
+            class="fixed bottom-6 right-6 z-30 w-16 h-16 rounded-2xl bg-[#7239c4] hover:bg-[#6a30bb] text-white shadow-xl flex items-center justify-center">
             <i data-lucide="plus" class="w-8 h-8"></i>
           </button>
         </div>`;
@@ -148,7 +148,7 @@ const BillsPage = {
           </div>
           <div class="text-right shrink-0">
             <p class="text-sm text-slate-400">${r.repeat ? `<i data-lucide="repeat" class="w-3 h-3 inline"></i> ${r.repeat}` : ''}</p>
-            <p class="font-bold ${r.direction === 'income' ? 'text-[#2e7d32]' : 'text-red-600'}">${amount || `<span class="text-sm font-normal text-slate-500">${this._esc(r.sub)}</span>`}</p>
+            <p class="font-bold ${r.direction === 'income' ? 'text-[#2e7d32]' : 'text-red-700'}">${amount || `<span class="text-sm font-normal text-slate-500">${this._esc(r.sub)}</span>`}</p>
             ${r.caption ? `<p class="text-xs text-slate-400">${r.caption}</p>` : ''}
           </div>
         </div>`;
@@ -251,7 +251,7 @@ const BillsPage = {
     },
 
     _importOverlay() {
-        const field = 'px-3 py-2 bg-slate-100 rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-[#2196f3]/40';
+        const field = 'px-3 py-2 bg-slate-100 rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-[#7239c4]/40';
         const rows = this._import.map((r, i) => {
             const kind = r.exists ? 'skip' : r.kind;
             const opt = (v, t) => `<option value="${v}" ${kind === v ? 'selected' : ''}>${t}</option>`;
@@ -266,12 +266,12 @@ const BillsPage = {
             </div>`;
         }).join('');
         this._overlay(`
-          <div class="bg-[#2196f3] text-white px-6 py-4 text-xl font-medium">Import Easy Bills Reminder</div>
+          <div class="bg-[#7239c4] text-white px-6 py-4 text-xl font-medium">Import Easy Bills Reminder</div>
           <div class="px-6 pt-4 text-sm text-slate-500">พบ ${this._import.length} กฎที่ยังใช้อยู่ บัตรเครดิตตั้งเป็น Skip เพราะเตือนจากหน้า Credit Cards อยู่แล้ว แก้ชื่อหรือชนิดได้ก่อนนำเข้า และแก้ภายหลังได้ในหน้า Bills</div>
           <div class="px-6 pb-2">${rows}</div>
           <div class="flex gap-3 p-6">
             <button onclick="BillsPage.closeOverlay()" class="flex-1 py-3 rounded-full border-2 border-slate-300 text-slate-700 font-bold tracking-widest uppercase">Cancel</button>
-            <button id="imp-save" onclick="BillsPage.confirmImport()" class="flex-1 py-3 rounded-full bg-[#2196f3] text-white font-bold tracking-widest uppercase">Import</button>
+            <button id="imp-save" onclick="BillsPage.confirmImport()" class="flex-1 py-3 rounded-full bg-[#7239c4] text-white font-bold tracking-widest uppercase">Import</button>
           </div>`);
     },
 
@@ -322,11 +322,11 @@ const BillsPage = {
         this._formId = b?.id ?? null;
         this._formDirection = b?.direction || 'expense';
         this._formCategory = b?.category || '';
-        const field = 'w-full px-4 py-3 bg-slate-100 rounded-xl text-lg focus:outline-none focus:ring-2 focus:ring-[#2196f3]/40';
+        const field = 'w-full px-4 py-3 bg-slate-100 rounded-xl text-lg focus:outline-none focus:ring-2 focus:ring-[#7239c4]/40';
         const label = t => `<label class="block text-sm text-slate-500 mb-1">${t}</label>`;
         const accounts = [...new Set([...this.names, b?.account].filter(Boolean))];
         this._overlay(`
-          <div class="bg-[#2196f3] text-white px-6 py-4 text-xl font-medium">${b ? 'Edit bill' : 'New bill'}</div>
+          <div class="bg-[#7239c4] text-white px-6 py-4 text-xl font-medium">${b ? 'Edit bill' : 'New bill'}</div>
           <div class="p-6 space-y-4">
             <div>${label('Name')}<input id="bill-name" type="text" value="${this._esc(b?.name)}" class="${field}"></div>
             <div class="flex gap-3">
@@ -351,7 +351,7 @@ const BillsPage = {
             <div>${label('Notes (Optional)')}<input id="bill-note" type="text" value="${this._esc(b?.note)}" class="${field}"></div>
             <div class="flex gap-3 pt-2">
               <button onclick="BillsPage.closeOverlay()" class="flex-1 py-3 rounded-full border-2 border-slate-300 text-slate-700 font-bold tracking-widest uppercase">Cancel</button>
-              <button id="bill-save" onclick="BillsPage.save()" class="flex-1 py-3 rounded-full bg-[#2196f3] text-white font-bold tracking-widest uppercase">Save</button>
+              <button id="bill-save" onclick="BillsPage.save()" class="flex-1 py-3 rounded-full bg-[#7239c4] text-white font-bold tracking-widest uppercase">Save</button>
             </div>
           </div>`);
         this.syncForm();

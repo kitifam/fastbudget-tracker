@@ -286,7 +286,7 @@ const BudgetsPage = {
       this._rows = rows;
       return `
         <div id="budget-current" class="bg-white rounded-3xl shadow-sm overflow-hidden max-w-3xl">
-          <div class="bg-[#90caf9] flex items-center justify-between px-4 py-2">
+          <div class="bg-[#b89bea] flex items-center justify-between px-4 py-2">
             <button onclick="BudgetsPage.shiftBudgetMonth(-1)" class="p-2 text-white hover:bg-white/20 rounded-full" aria-label="Previous month"><i data-lucide="chevron-left" class="w-8 h-8"></i></button>
             <h2 class="text-xl font-bold text-slate-800">${title}</h2>
             <button onclick="BudgetsPage.shiftBudgetMonth(1)" class="p-2 text-white hover:bg-white/20 rounded-full" aria-label="Next month"><i data-lucide="chevron-right" class="w-8 h-8"></i></button>
@@ -298,7 +298,7 @@ const BudgetsPage = {
     _renderBudgetRow(b, index, today, onclick = `BudgetsPage.openBudgetOptions(${index})`, showResidual = true) {
       const limit = b.limit;
       const pct = limit > 0 ? Math.round((b.spent / limit) * 100) : 0;
-      const tone = pct > 100 ? { bar: '#f44336', text: 'text-[#e53935]' }
+      const tone = pct > 100 ? { bar: '#f44336', text: 'text-[#c62828]' }
         : pct >= 90 ? { bar: '#ff9800', text: 'text-[#f57c00]' }
         : { bar: '#4caf50', text: 'text-slate-800' };
       const residual = limit - b.spent;
@@ -329,7 +329,7 @@ const BudgetsPage = {
                 <span class="text-right text-slate-700">${money(limit)}</span>
               </div>
               ${showResidual ? `<p class="mt-1 text-sm sm:text-base text-slate-700">Residual amount: <b>${money(Math.max(residual, 0))}</b>
-                ${residual < 0 ? `<b class="text-[#e53935] ml-1">(${money(residual)})</b>` : ''}</p>` : ''}
+                ${residual < 0 ? `<b class="text-[#c62828] ml-1">(${money(residual)})</b>` : ''}</p>` : ''}
             </div>
           </div>
         </button>`;
@@ -353,10 +353,10 @@ const BudgetsPage = {
           <h3 class="text-center text-2xl font-bold text-slate-800 mb-3 px-6">Budget options</h3>
           <p class="px-8 text-lg text-slate-800">Categories: ${b.cats ? this._esc(b.cats.join(', ')) : 'All categories'}</p>
           <p class="px-8 text-lg text-slate-800 mt-2 mb-2">Accounts: ${b.account ? this._esc(b.account) : 'All accounts'}</p>
-          ${item('list', 'text-rose-500', 'Transactions', `BudgetsPage.budgetTransactions(${index})`)}
+          ${item('list', 'text-rose-700', 'Transactions', `BudgetsPage.budgetTransactions(${index})`)}
           ${item('pencil', 'text-blue-500', 'Edit budget', `BudgetsPage.openBudgetForm(${index})`)}
           ${item('arrow-up-down', 'text-sky-500', 'Reorder budget', 'BudgetsPage.openReorder()')}
-          ${item('trash-2', 'text-red-600', 'Delete budget', `BudgetsPage.confirmDelete('${b.id}', ${JSON.stringify(b.title).replace(/"/g, '&quot;')})`)}
+          ${item('trash-2', 'text-red-700', 'Delete budget', `BudgetsPage.confirmDelete('${b.id}', ${JSON.stringify(b.title).replace(/"/g, '&quot;')})`)}
         </div>`;
       lucide.createIcons();
     },
@@ -402,13 +402,13 @@ const BudgetsPage = {
         ...DB._query('SELECT name FROM credit_cards WHERE use_account = 1 OR name = ?', [b?.account || ''])
       ].map(r => r.name).sort((x, y) => x.localeCompare(y, 'th', { numeric: true }));
       const icons = Object.keys(TransactionsPage._IC_ICON_MAP);
-      const field = 'w-full border border-slate-300 rounded-xl px-4 py-3 text-base focus:outline-none focus:border-[#2196f3]';
+      const field = 'w-full border border-slate-300 rounded-xl px-4 py-3 text-base focus:outline-none focus:border-[#7239c4]';
       const row = (icon, label, control) => `
         <div class="flex items-center gap-4"><i data-lucide="${icon}" class="w-7 h-7 text-slate-800 shrink-0"></i>
           <span class="w-28 shrink-0 text-lg text-slate-800">${label}</span><div class="flex-1 min-w-0">${control}</div></div>`;
       const catItem = (c, child) => `
         <label class="flex items-center gap-3 py-1.5 ${child ? 'pl-8' : ''} cursor-pointer">
-          <input type="checkbox" class="bf-cat w-5 h-5 accent-[#2196f3]" value="${this._esc(c.name)}" ${this._form.cats.has(c.name) ? 'checked' : ''}
+          <input type="checkbox" class="bf-cat w-5 h-5 accent-[#7239c4]" value="${this._esc(c.name)}" ${this._form.cats.has(c.name) ? 'checked' : ''}
                  onchange="BudgetsPage._toggleFormCat(this)">
           <span class="w-7 h-7 rounded-full flex items-center justify-center shrink-0" style="background:${TransactionsPage._categoryColor(c.icon)};color:white">
             <i data-lucide="${TransactionsPage._safeIcon(c.icon || 'tag')}" class="w-4 h-4"></i></span>
@@ -432,7 +432,7 @@ const BudgetsPage = {
           <div>
             <div class="flex items-center gap-4"><i data-lucide="shapes" class="w-7 h-7 text-slate-800 shrink-0"></i>
               <span class="text-lg text-slate-800 flex-1">Categories</span>
-              <label class="flex items-center gap-2 text-base cursor-pointer"><input id="bf-all" type="checkbox" class="w-5 h-5 accent-[#2196f3]" ${this._form.all ? 'checked' : ''}
+              <label class="flex items-center gap-2 text-base cursor-pointer"><input id="bf-all" type="checkbox" class="w-5 h-5 accent-[#7239c4]" ${this._form.all ? 'checked' : ''}
                  onchange="BudgetsPage._form.all = this.checked; document.getElementById('bf-cats').classList.toggle('opacity-40', this.checked); document.getElementById('bf-name').disabled = this.checked">All categories</label>
             </div>
             <p id="bf-cats-summary" class="text-sm text-slate-500 mt-1 ml-11">${this._formCatsText()}</p>
@@ -447,7 +447,7 @@ const BudgetsPage = {
           ${row('calendar', 'Duration', '<p class="text-lg text-slate-800">Monthly budget</p>')}
           <div class="grid grid-cols-2 gap-4 pt-2">
             <button onclick="BudgetsPage.closeModal()" class="py-3 border border-slate-400 rounded-full font-bold tracking-widest text-slate-700">CANCEL</button>
-            <button id="bf-save" onclick="BudgetsPage.saveBudgetForm()" class="py-3 bg-[#2196f3] text-white rounded-full font-bold tracking-widest">SAVE</button>
+            <button id="bf-save" onclick="BudgetsPage.saveBudgetForm()" class="py-3 bg-[#7239c4] text-white rounded-full font-bold tracking-widest">SAVE</button>
           </div>
         </div>`;
       lucide.createIcons();
@@ -517,7 +517,7 @@ const BudgetsPage = {
             </div>`).join('')}</div>
           <div class="grid grid-cols-2 gap-4 mt-6">
             <button onclick="BudgetsPage.closeModal()" class="py-3 border border-slate-400 rounded-full font-bold tracking-widest text-slate-700">CANCEL</button>
-            <button onclick="BudgetsPage.saveReorder()" class="py-3 bg-[#2196f3] text-white rounded-full font-bold tracking-widest">SAVE</button>
+            <button onclick="BudgetsPage.saveReorder()" class="py-3 bg-[#7239c4] text-white rounded-full font-bold tracking-widest">SAVE</button>
           </div>
         </div>`;
       lucide.createIcons();
@@ -646,7 +646,7 @@ const BudgetsPage = {
           </div>
         ` : `
           <div class="bg-emerald-50 rounded-xl p-4 flex items-center gap-3 mb-5">
-            <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-500 shrink-0"></i>
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-700 shrink-0"></i>
             <p class="text-sm text-emerald-700 font-medium">ทุกหมวดหมู่มีงบประมาณแล้ว</p>
           </div>
         `}
@@ -741,7 +741,7 @@ const BudgetsPage = {
                         class="w-20 px-1.5 py-0.5 border border-blue-300 rounded text-xs font-number text-right focus:outline-none focus:ring-1 focus:ring-blue-500">
                       <button type="button"
                         onclick="event.preventDefault();event.stopPropagation();BudgetsPage.saveInlineEdit('${b.id}')"
-                        class="text-emerald-500 hover:text-emerald-600 transition-colors">
+                        class="text-emerald-700 hover:text-emerald-700 transition-colors">
                         <i data-lucide="check" class="w-3.5 h-3.5"></i>
                       </button>
                       <button type="button"
@@ -824,7 +824,7 @@ const BudgetsPage = {
       return `
         <div class="bg-slate-50 rounded-xl p-4 opacity-60">
           <div class="flex items-center gap-3">
-            <i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0"></i>
+            <i data-lucide="check" class="w-4 h-4 text-emerald-700 shrink-0"></i>
             <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
                  style="background-color: ${color}15">
               <i data-lucide="${icon}" class="w-4 h-4" style="color: ${color}"></i>
@@ -835,7 +835,7 @@ const BudgetsPage = {
                 ? `<p class="text-xs text-slate-400">งบปัจจุบัน ${Format.money(existing.amount)}/${periodLabel[existing.period] || existing.period}</p>`
                 : ''}
             </div>
-            <span class="text-xs text-emerald-600 font-medium bg-emerald-50 px-2 py-1 rounded-full shrink-0">มีงบแล้ว</span>
+            <span class="text-xs text-emerald-700 font-medium bg-emerald-50 px-2 py-1 rounded-full shrink-0">มีงบแล้ว</span>
           </div>
         </div>
       `;
@@ -1242,7 +1242,7 @@ const BudgetsPage = {
         <div class="absolute inset-0 bg-black/40 modal-backdrop" onclick="BudgetsPage.closeModal()"></div>
         <div class="relative bg-white rounded-xl shadow-2xl w-full max-w-sm modal-content p-6 text-center">
           <div class="w-12 h-12 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-4">
-            <i data-lucide="alert-triangle" class="w-6 h-6 text-red-500"></i>
+            <i data-lucide="alert-triangle" class="w-6 h-6 text-red-700"></i>
           </div>
           <h3 class="text-lg font-semibold text-slate-800 mb-2">ลบงบ "${name}"?</h3>
           <p class="text-sm text-slate-500 mb-6">ธุรกรรมที่เกี่ยวข้องจะไม่ถูกลบ</p>
@@ -1627,7 +1627,7 @@ const BudgetsPage = {
                   const limit  = this._getMonthlyLimit(b);
                   const pct    = limit > 0 ? (spent / limit) * 100 : 0;
                   totals[i] += spent;
-                  const cls = pct >= 100 ? 'text-red-500' : pct >= 80 ? 'text-amber-500' : 'text-slate-700';
+                  const cls = pct >= 100 ? 'text-red-700' : pct >= 80 ? 'text-amber-500' : 'text-slate-700';
                   return `<td class="px-3 py-2.5 text-right text-sm font-number ${cls}">${Format.money(spent)}</td>`;
                 }).join('')}
                 <td class="px-4 py-2.5 text-right text-sm font-semibold font-number text-slate-800">
@@ -1657,7 +1657,7 @@ const BudgetsPage = {
                     ${totals.map((t, i) => {
                       const aLimit = this._getAnnualLimit(selectedBudgets[i]);
                       const pct = aLimit > 0 ? (t / aLimit) * 100 : 0;
-                      const cls = pct >= 100 ? 'text-red-500' : pct >= 80 ? 'text-amber-500' : 'text-emerald-600';
+                      const cls = pct >= 100 ? 'text-red-700' : pct >= 80 ? 'text-amber-500' : 'text-emerald-700';
                       return `<td class="px-3 py-3 text-right text-xs font-number ${cls}">${Format.money(t)}</td>`;
                     }).join('')}
                     <td class="px-4 py-3 text-right text-xs font-number text-slate-800">${Format.money(grandTotal)}</td>
@@ -1826,7 +1826,7 @@ const BudgetsPage = {
                   const limit = this._getAnnualLimit(b);
                   const pct   = limit > 0 ? (spent / limit) * 100 : 0;
                   totals[i] += spent;
-                  const cls = pct >= 100 ? 'text-red-500' : pct >= 80 ? 'text-amber-500' : 'text-slate-700';
+                  const cls = pct >= 100 ? 'text-red-700' : pct >= 80 ? 'text-amber-500' : 'text-slate-700';
                   return `<td class="px-3 py-2.5 text-right text-sm font-number ${cls}">${Format.money(spent)}</td>`;
                 }).join('')}
                 <td class="px-4 py-2.5 text-right text-sm font-semibold font-number text-slate-800">
@@ -1855,7 +1855,7 @@ const BudgetsPage = {
                     ${totals.map((t, i) => {
                       const aLimit = this._getAnnualLimit(selectedBudgets[i]) * yearsToCompare.length;
                       const pct = aLimit > 0 ? (t / aLimit) * 100 : 0;
-                      const cls = pct >= 100 ? 'text-red-500' : pct >= 80 ? 'text-amber-500' : 'text-emerald-600';
+                      const cls = pct >= 100 ? 'text-red-700' : pct >= 80 ? 'text-amber-500' : 'text-emerald-700';
                       return `<td class="px-3 py-3 text-right text-xs font-number ${cls}">${Format.money(t)}</td>`;
                     }).join('')}
                     <td class="px-4 py-3 text-right text-xs font-number text-slate-800">${Format.money(grandTotal)}</td>
@@ -2045,7 +2045,7 @@ const BudgetsPage = {
                         </p>
                       </div>
                       <div class="text-right shrink-0">
-                        <p class="text-sm font-black text-rose-600">-฿${Format.money(tx.amount)}</p>
+                        <p class="text-sm font-black text-rose-700">-฿${Format.money(tx.amount)}</p>
                         <p class="text-[10px] text-slate-400 font-medium mt-1">${escapeHtml(data.budgetNameById.get(tx._budgetId) || '')}</p>
                       </div>
                     </div>
@@ -2174,7 +2174,7 @@ const BudgetsPage = {
             }
         } catch (e) {
             console.error("Error rendering Budgets page:", e);
-            container.innerHTML = `<div class="p-8 text-center text-red-500">Error loading Budgets: ${e.message}</div>`;
+            container.innerHTML = `<div class="p-8 text-center text-red-700">Error loading Budgets: ${e.message}</div>`;
         }
     },
 

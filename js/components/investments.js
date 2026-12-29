@@ -312,7 +312,7 @@ const InvestmentsPage = {
           </div>
   
           <!-- Accounts Groups -->
-          <div class="flex flex-col gap-8">
+          <div class="flex flex-col gap-8 w-full max-w-3xl mx-auto">
             ${this._renderGroups(filtered)}
           </div>
         </div>
@@ -393,7 +393,7 @@ const InvestmentsPage = {
             <i data-lucide="${item.icon}" class="w-3.5 h-3.5 text-${item.color}-500 shrink-0"></i>${item.label}
           </span>
           <span class="block text-sm sm:text-2xl font-bold font-number truncate ${item.id === 'all' ? `text-${item.color}-600` : 'text-slate-800'}">${Format.money(currentVal)}</span>
-          ${investedVal > 0 ? `<span class="block text-[10px] font-bold truncate ${profit >= 0 ? 'text-emerald-600' : 'text-red-500'}">${sign} ${Format.money(Math.abs(profit))} (${profitPct.toFixed(2)}%)</span>` : ''}
+          ${investedVal > 0 ? `<span class="block text-[10px] font-bold truncate ${profit >= 0 ? 'text-emerald-700' : 'text-red-700'}">${sign} ${Format.money(Math.abs(profit))} (${profitPct.toFixed(2)}%)</span>` : ''}
         </button>`;
     };
     const op = sign => `<span class="text-base sm:text-2xl font-bold text-slate-300 shrink-0">${sign}</span>`;
@@ -496,14 +496,14 @@ const InvestmentsPage = {
     const currentValue = inv?.current_value ?? 0;
     const totalProfit = currentValue - investedAmount;
     const profitPct = investedAmount > 0 ? (totalProfit / investedAmount) * 100 : 0;
-    const profitColor = totalProfit >= 0 ? 'text-emerald-600' : 'text-red-500';
+    const profitColor = totalProfit >= 0 ? 'text-emerald-700' : 'text-red-700';
 
     const lotRows = buys.map(buy => {
       const isClosed = buy.remaining <= 0;
       const isPartial = buy.remaining > 0 && buy.remaining < buy.units;
       const statusBadge = isClosed
         ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 font-medium">ปิดแล้ว</span>`
-        : `<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 font-medium">ถืออยู่</span>`;
+        : `<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium">ถืออยู่</span>`;
       const costPerUnit = buy.units > 0 ? buy.cost / buy.units : 0;
       const remainingCost = buy.units > 0 ? (buy.remaining / buy.units) * buy.cost : 0;
       const unitsDisplay = isPartial
@@ -610,7 +610,7 @@ const InvestmentsPage = {
         <td class="py-2.5 text-right">
           ${bond.matured
             ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 font-medium">ครบกำหนดแล้ว</span>'
-            : '<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 font-medium">ถืออยู่</span>'}
+            : '<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium">ถืออยู่</span>'}
         </td>
       </tr>`;
 
@@ -865,7 +865,7 @@ const InvestmentsPage = {
       ${failedCount > 0 ? `
       <button onclick="InvestmentsPage.retryFailed()"
         class="inline-flex items-center gap-2 bg-red-50 hover:bg-red-100 border border-red-200
-               text-red-600 px-4 py-2.5 rounded-lg font-medium text-sm
+               text-red-700 px-4 py-2.5 rounded-lg font-medium text-sm
                transition-colors active:scale-[0.98]">
         <i data-lucide="refresh-cw" class="w-4 h-4"></i>
         ลองใหม่ (${failedCount})

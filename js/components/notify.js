@@ -27,7 +27,7 @@ const NotifyPage = {
         const denied = Notification.permission === 'denied';
         box.innerHTML = this._card(`
           <p class="text-slate-600 mb-4">ส่งสรุปบิลที่ใกล้ครบกำหนดมาที่เครื่องนี้ทุกเช้า 08:00 (บิลใช้ค่า "เตือนก่อน" ของแต่ละรายการ ส่วนบัตรเครดิตใช้ค่าด้านล่าง)</p>
-          ${denied ? '<p class="text-red-600 mb-4">การแจ้งเตือนถูกบล็อกในเบราว์เซอร์ ให้เปิดอนุญาตที่การตั้งค่าเว็บไซต์ก่อน</p>' : ''}
+          ${denied ? '<p class="text-red-700 mb-4">การแจ้งเตือนถูกบล็อกในเบราว์เซอร์ ให้เปิดอนุญาตที่การตั้งค่าเว็บไซต์ก่อน</p>' : ''}
           <div class="flex items-center gap-3 mb-4">
             <span class="flex-1 text-slate-800">เตือนบัตรเครดิตก่อนครบกำหนด (วัน)</span>
             <input id="notify-days" type="number" min="0" max="30" step="1" value="${days}" ${sub ? '' : 'disabled'}
@@ -36,8 +36,8 @@ const NotifyPage = {
           <div class="flex gap-3">
             ${sub
                 ? `<button onclick="NotifyPage.disable()" class="flex-1 py-3 rounded-full border-2 border-slate-300 text-slate-700 font-bold tracking-widest uppercase">ปิดแจ้งเตือน</button>
-                   <button id="notify-test" onclick="NotifyPage.test()" class="flex-1 py-3 rounded-full bg-[#2196f3] text-white font-bold tracking-widest uppercase">ส่งทดสอบ</button>`
-                : `<button onclick="NotifyPage.enable()" ${denied ? 'disabled' : ''} class="flex-1 py-3 rounded-full bg-[#2196f3] text-white font-bold tracking-widest uppercase disabled:opacity-50">เปิดแจ้งเตือน</button>`}
+                   <button id="notify-test" onclick="NotifyPage.test()" class="flex-1 py-3 rounded-full bg-[#7239c4] text-white font-bold tracking-widest uppercase">ส่งทดสอบ</button>`
+                : `<button onclick="NotifyPage.enable()" ${denied ? 'disabled' : ''} class="flex-1 py-3 rounded-full bg-[#7239c4] text-white font-bold tracking-widest uppercase disabled:opacity-50">เปิดแจ้งเตือน</button>`}
           </div>`);
     },
 

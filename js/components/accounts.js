@@ -99,7 +99,7 @@ const AccountsPage = {
 
           </div>
 
-          <div class="flex flex-col gap-8">
+          <div class="flex flex-col gap-8 w-full max-w-3xl mx-auto">
             ${this._renderGroups(filtered)}
           </div>
         </div>
@@ -274,14 +274,14 @@ const AccountsPage = {
       <div class="absolute inset-0 bg-black/40" onclick="AccountsPage.closeModal()"></div>
       <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto py-6 animate-fade-in-up">
         <h3 class="text-center text-2xl font-bold text-slate-800 mb-3 px-6">${SettingsPage.esc(acc.name)}</h3>
-        ${item('plus', 'text-emerald-500', 'Add income', `AccountsPage.quickAdd('income', '${acc.id}')`)}
-        ${item('minus', 'text-rose-500', 'Add expense', `AccountsPage.quickAdd('expense', '${acc.id}')`)}
+        ${item('plus', 'text-emerald-700', 'Add income', `AccountsPage.quickAdd('income', '${acc.id}')`)}
+        ${item('minus', 'text-rose-700', 'Add expense', `AccountsPage.quickAdd('expense', '${acc.id}')`)}
         ${item('pencil', 'text-blue-500', 'Edit account', `SettingsPage.openAccountForm(${acc.id})`)}
         ${AccountPrefs.get(acc.id).excludeSum
-          ? item('sigma', 'text-emerald-600', 'นับรวมยอด', `AccountsPage.setExcluded('${acc.id}', false)`)
+          ? item('sigma', 'text-emerald-700', 'นับรวมยอด', `AccountsPage.setExcluded('${acc.id}', false)`)
           : item('ban', 'text-amber-500', 'ไม่นับรวมยอด', `AccountsPage.setExcluded('${acc.id}', true)`)}
         ${item('archive', 'text-slate-600', 'Archive', `AccountsPage.archive('${acc.id}')`)}
-        ${item('trash-2', 'text-red-600', 'Delete account', `AccountsPage.closeModal(); SettingsPage.deleteItem('account', ${acc.id})`)}
+        ${item('trash-2', 'text-red-700', 'Delete account', `AccountsPage.closeModal(); SettingsPage.deleteItem('account', ${acc.id})`)}
       </div>`;
     lucide.createIcons();
   },
@@ -323,8 +323,8 @@ const AccountsPage = {
       <div class="flex items-center gap-4 py-1.5"><i data-lucide="${icon}" class="w-7 h-7 text-slate-800 shrink-0"></i>
         <span class="flex-1 text-lg text-slate-800">${label}</span><span class="text-lg ${cls}">${value}</span></div>`;
     const tab = m => `<button onclick="AccountsPage.openDetails('${id}', '${m}')"
-        class="px-4 sm:px-5 py-2 rounded-full border border-slate-500 text-sm font-bold tracking-widest uppercase ${m === mode ? 'bg-[#2196f3] text-slate-900' : 'bg-[#bbdefb] text-slate-800'}">${m}</button>`;
-    const changeCls = v => v > 0 ? 'text-[#2e9e3e]' : v < 0 ? 'text-[#e53935]' : 'text-slate-500';
+        class="px-4 sm:px-5 py-2 rounded-full border border-slate-500 text-sm font-bold tracking-widest uppercase ${m === mode ? 'bg-[#7239c4] text-white' : 'bg-[#d5c2f3] text-slate-800'}">${m}</button>`;
+    const changeCls = v => v > 0 ? 'text-[#1a6f2b]' : v < 0 ? 'text-[#c62828]' : 'text-slate-500';
     const rows = [...series].reverse().map(p => `
       <div class="flex items-start justify-between px-4 py-3 border-b border-slate-100">
         <span class="text-lg text-slate-800">${p.label}</span>
@@ -335,14 +335,14 @@ const AccountsPage = {
     modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4';
     modal.innerHTML = `
       <div class="absolute inset-0 bg-black/40" onclick="AccountsPage.closeModal()"></div>
-      <div class="relative w-full max-w-lg max-h-[95vh] overflow-y-auto rounded-3xl shadow-2xl" style="background: linear-gradient(180deg, #2196f3 0px, #90caf9 260px, #eef2f7 520px)">
+      <div class="relative w-full max-w-lg max-h-[95vh] overflow-y-auto rounded-3xl shadow-2xl" style="background: linear-gradient(180deg, #7239c4 0px, #b89bea 260px, #f5f2fb 520px)">
         <div class="flex items-center gap-3 px-4 pt-4">
           <button onclick="AccountsPage.closeModal()" class="p-1 text-white hover:bg-white/20 rounded-full" aria-label="Back"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
           <h2 class="flex-1 text-center text-white text-2xl font-bold pr-8">${SettingsPage.esc(row.name)} (THB)</h2>
         </div>
         <div class="p-3 space-y-3">
           <div class="bg-white rounded-3xl px-5 py-4">
-            ${line('wallet', 'Balance:', this._money(row.value), row.value < 0 ? 'text-[#e53935] font-bold' : 'text-[#2e9e3e] font-bold')}
+            ${line('wallet', 'Balance:', this._money(row.value), row.value < 0 ? 'text-[#c62828] font-bold' : 'text-[#1a6f2b] font-bold')}
             ${line('calendar-arrow-down', 'Last used:', lastUsed ? mdy(lastUsed) : '-')}
             ${line('piggy-bank', 'Initial amount:', this._money(row.initial_funds || 0))}
             ${line('calendar', 'Creation date:', info.creation_date ? mdy(info.creation_date) : '-')}
@@ -405,7 +405,7 @@ const AccountsPage = {
     return `
       <div class="bg-[#eef6fd] px-2 py-3">
         <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" role="img" aria-label="Balance history">
-          <polygon points="${x(0)},${y(min)} ${line} ${x(series.length - 1)},${y(min)}" fill="#bbdefb" />
+          <polygon points="${x(0)},${y(min)} ${line} ${x(series.length - 1)},${y(min)}" fill="#d5c2f3" />
           <polyline points="${line}" fill="none" stroke="#1e293b" stroke-width="2" />
           <line x1="${L}" y1="10" x2="${L}" y2="${H - B}" stroke="#1e293b" stroke-width="2" />
           <line x1="${L}" y1="${y(min)}" x2="${W - 10}" y2="${y(min)}" stroke="#1e293b" stroke-width="2" />

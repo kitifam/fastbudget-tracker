@@ -162,7 +162,7 @@ const ReportsPage = {
                 <div class="bg-white rounded-xl shadow-lg border border-slate-200 p-6">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="font-semibold text-slate-800 flex items-center gap-2">
-                            <i data-lucide="wallet" class="w-5 h-5 text-emerald-500"></i>
+                            <i data-lucide="wallet" class="w-5 h-5 text-emerald-700"></i>
                             แนวโน้มยอดเงินคงเหลือสะสม (Accounts)
                         </h3>
                     </div>
@@ -209,7 +209,7 @@ const ReportsPage = {
                 <div class="bg-white rounded-xl shadow-lg border border-slate-200 p-6">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="font-semibold text-slate-800 flex items-center gap-2">
-                            <i data-lucide="trending-up" class="w-5 h-5 text-emerald-500"></i>
+                            <i data-lucide="trending-up" class="w-5 h-5 text-emerald-700"></i>
                             แนวโน้มหมวดหมู่รายรับยอดนิยม (ยกเว้น Salary)
                         </h3>
                         <div class="flex items-center gap-3 px-3 py-1 bg-slate-50 rounded-lg border border-slate-100">
@@ -218,7 +218,7 @@ const ReportsPage = {
                                 min="3" max="15" value="${this.topIncomeTrendCount}"
                                 oninput="ReportsPage.updateTopIncomeTrendCount(this.value)"
                                 class="w-20 h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-500">
-                            <span id="top-income-trend-val" class="text-xs font-bold text-emerald-600 w-4">${this.topIncomeTrendCount}</span>
+                            <span id="top-income-trend-val" class="text-xs font-bold text-emerald-700 w-4">${this.topIncomeTrendCount}</span>
                         </div>
                     </div>
                     <div class="relative h-72">
@@ -479,10 +479,10 @@ const ReportsPage = {
                     <div class="flex items-center justify-between">
                         <div>
                             <p class="text-sm text-slate-500 font-medium">รายรับรวม</p>
-                            <p class="text-2xl font-bold text-emerald-600 mt-1" data-countup-currency="${totalIncome}">${Format.currency(0)}</p>
+                            <p class="text-2xl font-bold text-emerald-700 mt-1" data-countup-currency="${totalIncome}">${Format.currency(0)}</p>
                         </div>
                         <div class="w-12 h-12 bg-emerald-100 rounded-full flex items-center justify-center">
-                            <i data-lucide="arrow-down-left" class="w-6 h-6 text-emerald-600"></i>
+                            <i data-lucide="arrow-down-left" class="w-6 h-6 text-emerald-700"></i>
                         </div>
                     </div>
                 </div>
@@ -491,10 +491,10 @@ const ReportsPage = {
                     <div class="flex items-center justify-between">
                         <div>
                             <p class="text-sm text-slate-500 font-medium">รายจ่ายรวม</p>
-                            <p class="text-2xl font-bold text-red-600 mt-1" data-countup-currency="${totalExpense}">${Format.currency(0)}</p>
+                            <p class="text-2xl font-bold text-red-700 mt-1" data-countup-currency="${totalExpense}">${Format.currency(0)}</p>
                         </div>
                         <div class="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center">
-                            <i data-lucide="arrow-up-right" class="w-6 h-6 text-red-600"></i>
+                            <i data-lucide="arrow-up-right" class="w-6 h-6 text-red-700"></i>
                         </div>
                     </div>
                 </div>
@@ -1471,7 +1471,7 @@ const ReportsPage = {
                                         </div>
                                     </td>
                                     <td class="px-4 py-3 text-right last:rounded-r-xl">
-                                        <span class="font-black ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">
+                                        <span class="font-black ${t.type === 'income' ? 'text-emerald-700' : 'text-rose-700'}">
                                             ${t.type === 'income' ? '+' : '-'}${Format.money(t.amount)}
                                         </span>
                                     </td>
@@ -1595,7 +1595,7 @@ const ReportsPage = {
             await this.loadData(onProgress);
         } catch (e) {
             console.error("Error mounting Reports page:", e);
-            container.innerHTML = `<div class="p-8 text-center text-red-500">Error loading reports: ${e.message}</div>`;
+            container.innerHTML = `<div class="p-8 text-center text-red-700">Error loading reports: ${e.message}</div>`;
         }
     }
 };

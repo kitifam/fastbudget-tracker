@@ -74,7 +74,7 @@ window.QuickPage = {
     document.getElementById('quick-overlay')?.remove();
     document.body.insertAdjacentHTML('beforeend', `
       <div id="quick-overlay" class="fixed inset-0 z-[115] bg-slate-100 flex flex-col">
-        <div class="bg-[#2196f3] text-white px-3 py-3 flex items-center gap-3 shadow-md shrink-0">
+        <div class="bg-[#7239c4] text-white px-3 py-3 flex items-center gap-3 shadow-md shrink-0">
           <button onclick="QuickPage.close()" class="p-2 rounded-full hover:bg-white/10" aria-label="Close"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
           <h2 class="flex-1 text-xl font-medium">บันทึกด่วน</h2>
           <button onclick="QuickPage.openTemplates()" class="p-2 rounded-full hover:bg-white/10" title="Templates" aria-label="Templates"><i data-lucide="star" class="w-5 h-5"></i></button>
@@ -86,10 +86,10 @@ window.QuickPage = {
               <div class="flex items-end gap-2">
                 <textarea id="quick-text" rows="1" class="flex-1 min-w-0 resize-none border border-slate-200 rounded-xl px-3 py-2 text-lg" aria-label="ข้อความรายการ"
                   placeholder="กาแฟ 50 / วางข้อความบัตร" oninput="QuickPage.fitText()" onkeydown="QuickPage.textKey(event)"></textarea>
-                <button onclick="QuickPage.add()" class="shrink-0 w-11 h-11 flex items-center justify-center rounded-full bg-[#2196f3] text-white" title="สร้างรายการรออนุมัติ" aria-label="สร้างรายการรออนุมัติ"><i data-lucide="send" class="w-5 h-5"></i></button>
+                <button onclick="QuickPage.add()" class="shrink-0 w-11 h-11 flex items-center justify-center rounded-full bg-[#7239c4] text-white" title="สร้างรายการรออนุมัติ" aria-label="สร้างรายการรออนุมัติ"><i data-lucide="send" class="w-5 h-5"></i></button>
               </div>
               <div class="flex items-center gap-2">
-                <label class="flex-1 flex items-center justify-center gap-2 h-11 rounded-full border border-[#2196f3] text-[#2196f3] font-bold cursor-pointer" title="นำเข้าสลิป">
+                <label class="flex-1 flex items-center justify-center gap-2 h-11 rounded-full border border-[#7239c4] text-[#7239c4] font-bold cursor-pointer" title="นำเข้าสลิป">
                   <i data-lucide="camera" class="w-5 h-5"></i>นำเข้าสลิป
                   <input id="quick-slip-files" type="file" accept="image/*" multiple class="hidden" onchange="QuickPage.importSlips([...this.files]); this.value = ''">
                 </label>
@@ -97,7 +97,7 @@ window.QuickPage = {
               <p id="quick-slip-status" class="empty:hidden text-sm text-slate-500 text-center"></p>
               <form id="quick-cash" class="flex gap-2" onsubmit="event.preventDefault(); QuickPage.addCash()">
                 <input id="quick-cash-left" type="number" inputmode="decimal" step="any" min="0" class="flex-1 min-w-0 border border-slate-200 rounded-xl px-3 py-2 text-lg" aria-label="เงินสดคงเหลือ" oninput="QuickPage.previewCash()">
-                <button class="shrink-0 w-11 h-11 flex items-center justify-center rounded-full bg-[#2196f3] text-white disabled:opacity-50" title="บันทึกเงินสดคงเหลือ" aria-label="บันทึกเงินสดคงเหลือ"><i data-lucide="check" class="w-5 h-5"></i></button>
+                <button class="shrink-0 w-11 h-11 flex items-center justify-center rounded-full bg-[#7239c4] text-white disabled:opacity-50" title="บันทึกเงินสดคงเหลือ" aria-label="บันทึกเงินสดคงเหลือ"><i data-lucide="check" class="w-5 h-5"></i></button>
               </form>
               <p id="quick-cash-preview" class="empty:hidden text-sm text-right"></p>
             </div>
@@ -204,7 +204,7 @@ window.QuickPage = {
   previewCash() {
     const el = document.getElementById('quick-cash-preview');
     const result = this._cashResult(this._cashCtx);
-    el.className = `text-sm text-right ${result?.error ? 'text-amber-700' : 'text-red-600'}`;
+    el.className = `text-sm text-right ${result?.error ? 'text-amber-700' : 'text-red-700'}`;
     if (!result) return el.textContent = '';
     el.textContent = result.error || `จะสร้างรายจ่าย ${result.drafts[0].category} ${TransactionsPage._money(result.drafts[0].amount)}`;
   },
@@ -340,7 +340,7 @@ window.QuickPage = {
     const ready = this._ready(d);
     const balance = name => {
       const a = TransactionsPage._entryAccounts().find(x => x.name === name);
-      return a ? `<p class="text-xs text-right mt-0.5 px-1 ${a.balance < 0 ? 'text-red-600' : 'text-slate-500'}">คงเหลือ ${TransactionsPage._money(a.balance || 0)}</p>` : '';
+      return a ? `<p class="text-xs text-right mt-0.5 px-1 ${a.balance < 0 ? 'text-red-700' : 'text-slate-500'}">คงเหลือ ${TransactionsPage._money(a.balance || 0)}</p>` : '';
     };
     if (d.type === 'transfer') {
       const accounts = (key, label) => `
@@ -350,9 +350,9 @@ window.QuickPage = {
             ${balance(d[key])}
           </label>`;
       return `
-      <div class="bg-white rounded-2xl p-3 shadow-sm border-l-4 border-[#2196f3] space-y-2">
+      <div class="bg-white rounded-2xl p-3 shadow-sm border-l-4 border-[#7239c4] space-y-2">
         <div class="grid grid-cols-2 gap-2">
-          ${this._typeSelect(d, field + ' font-bold text-[#2196f3]', set)}
+          ${this._typeSelect(d, field + ' font-bold text-[#7239c4]', set)}
           <input type="number" inputmode="decimal" class="${field} text-right font-bold" value="${d.amount || ''}" placeholder="0" onfocus="this.select()" data-amount="${d.id}" ${set('amount')} aria-label="จำนวนเงิน">
           ${accounts('account', 'จาก')}${accounts('to', 'ไป')}
           <input type="date" class="${field}" value="${d.date}" ${set('date')} aria-label="วันที่">
@@ -396,8 +396,8 @@ window.QuickPage = {
     const button = (action, icon, label, color, enabled) => `<button onclick="QuickPage.${action}()" ${enabled ? '' : 'disabled'} class="shrink-0 p-2 rounded-full border bg-white ${enabled ? color : 'border-slate-200 text-slate-300'}" title="${label}" aria-label="${label}"><i data-lucide="${icon}" class="w-5 h-5"></i></button>`;
     return `<div class="flex items-center gap-2 px-1">
         <p class="flex-1 text-sm text-slate-500">รออนุมัติ ${drafts.length} รายการ (ยังไม่ถูกบันทึก)</p>
-        ${button('discardAll', 'trash-2', 'ทิ้งทั้งหมด', 'border-red-500 text-red-600', true)}
-        ${button('approveAll', 'check-check', 'อนุมัติทั้งหมด', 'border-green-600 text-green-600', drafts.some(d => this._ready(d)))}
+        ${button('discardAll', 'trash-2', 'ทิ้งทั้งหมด', 'border-red-500 text-red-700', true)}
+        ${button('approveAll', 'check-check', 'อนุมัติทั้งหมด', 'border-green-600 text-green-700', drafts.some(d => this._ready(d)))}
       </div>`;
   },
 
@@ -480,7 +480,7 @@ window.QuickPage = {
     };
     document.body.insertAdjacentHTML('beforeend', `
       <div id="quick-templates" class="fixed inset-0 z-[118] bg-slate-100 flex flex-col">
-        <div class="bg-[#2196f3] text-white px-3 py-3 flex items-center gap-3 shadow-md shrink-0">
+        <div class="bg-[#7239c4] text-white px-3 py-3 flex items-center gap-3 shadow-md shrink-0">
           <button onclick="document.getElementById('quick-templates').remove()" class="p-2 rounded-full hover:bg-white/10" aria-label="Back"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
           <h2 class="text-xl font-medium">Templates</h2>
         </div>
@@ -510,7 +510,7 @@ window.QuickPage = {
     document.getElementById('quick-words')?.remove();
     document.body.insertAdjacentHTML('beforeend', `
       <div id="quick-words" class="fixed inset-0 z-[118] bg-slate-100 flex flex-col">
-        <div class="bg-[#2196f3] text-white px-3 py-3 flex items-center gap-3 shadow-md shrink-0">
+        <div class="bg-[#7239c4] text-white px-3 py-3 flex items-center gap-3 shadow-md shrink-0">
           <button onclick="document.getElementById('quick-words').remove()" class="p-2 rounded-full hover:bg-white/10" aria-label="Back"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
           <h2 class="text-xl font-medium">คำที่จำไว้</h2>
         </div>
@@ -548,7 +548,7 @@ window.QuickPage = {
             ${this._categoryOptions(v.type, v.category)}</select>
           <select id="qw-${id}-account" class="${field}" ${change('account')} aria-label="บัญชี">
             <option value="">บัญชีค่าเริ่มต้น</option>${TransactionsPage._entryAccounts(false, [v.account]).map(a => option(a.name, v.account)).join('')}</select>
-          ${isNew ? '<button onclick="QuickPage.addWord()" class="shrink-0 px-3 rounded-full bg-[#2196f3] text-white text-sm font-bold">เพิ่มคำ</button>' : ''}
+          ${isNew ? '<button onclick="QuickPage.addWord()" class="shrink-0 px-3 rounded-full bg-[#7239c4] text-white text-sm font-bold">เพิ่มคำ</button>' : ''}
         </div>
       </div>`;
     if (isNew) return `<div class="rounded-2xl overflow-hidden shadow-sm">${card}</div>`;
@@ -604,7 +604,7 @@ window.QuickPage = {
     const words = this.words();
     this._wordKeys = Object.keys(words).sort((a, b) => a.localeCompare(b, 'th'));
     list.innerHTML = (this._syncNote ? `<p class="bg-amber-50 text-amber-800 text-sm rounded-xl px-3 py-2">${this._syncNote}</p>` : '')
-      + '<button onclick="QuickPage.openSuggestions()" class="w-full py-2 rounded-full border border-[#2196f3] text-[#2196f3] bg-white font-bold">สร้างจากประวัติ</button>'
+      + '<button onclick="QuickPage.openSuggestions()" class="w-full py-2 rounded-full border border-[#7239c4] text-[#7239c4] bg-white font-bold">สร้างจากประวัติ</button>'
       + this._wordCard('', { type: 'expense', category: '', account: '' }, null)
       + (this._wordKeys.length
         ? this._wordKeys.map((w, i) => this._wordCard(w, words[w], i)).join('')
@@ -631,7 +631,7 @@ window.QuickPage = {
     box.innerHTML = `
       <input class="flex-1 min-w-0 border border-slate-200 rounded-lg px-2 py-2 text-sm" aria-label="ชื่อคำ"
         onkeydown="if (event.key === 'Enter') QuickPage.rename(${index})">
-      <button onclick="QuickPage.rename(${index})" class="px-3 py-2 rounded-full bg-[#2196f3] text-white text-sm font-bold">บันทึก</button>
+      <button onclick="QuickPage.rename(${index})" class="px-3 py-2 rounded-full bg-[#7239c4] text-white text-sm font-bold">บันทึก</button>
       <button onclick="QuickPage._renderWords()" class="px-3 py-2 rounded-full border border-slate-300 text-slate-600 text-sm font-bold">ยกเลิก</button>`;
     const input = box.querySelector('input');
     input.value = this._wordKeys[index];
@@ -688,7 +688,7 @@ window.QuickPage = {
     this._tops = QuickRules.topCategories(rows, categories).map(usable);
     const esc = v => TransactionsPage._esc(v);
     document.getElementById('quick-words-list').innerHTML = `
-      <button onclick="QuickPage._renderWords()" class="text-sm text-[#2196f3] font-bold px-1">กลับไปคำที่จำไว้</button>
+      <button onclick="QuickPage._renderWords()" class="text-sm text-[#7239c4] font-bold px-1">กลับไปคำที่จำไว้</button>
       <p class="text-sm text-slate-500 px-1">หมวดที่ใช้บ่อยใน 12 เดือน ใส่คำเรียกเฉพาะอันที่ต้องการ</p>
       ${this._tops.map((t, n) => {
         const has = Object.entries(this.words()).filter(([, v]) => v.category === t.category && v.type === t.type).map(([w]) => w);
@@ -712,7 +712,7 @@ window.QuickPage = {
           </span>
           <span class="shrink-0 text-xs ${i.match < i.count ? 'text-amber-600 font-bold' : 'text-slate-400'}">${i.match < i.count ? `${i.match} จาก ${i.count} ครั้ง` : `${i.count} ครั้ง`}</span>
         </label>`).join('')}
-      ${this._ideas.length || this._tops.length ? '<div class="sticky bottom-0 py-2"><button id="quick-add-ideas" onclick="QuickPage.addIdeas()" disabled class="w-full py-3 rounded-full bg-[#2196f3] text-white font-bold shadow-lg">เพิ่มคำที่เลือก (0)</button></div>' : ''}`;
+      ${this._ideas.length || this._tops.length ? '<div class="sticky bottom-0 py-2"><button id="quick-add-ideas" onclick="QuickPage.addIdeas()" disabled class="w-full py-3 rounded-full bg-[#7239c4] text-white font-bold shadow-lg">เพิ่มคำที่เลือก (0)</button></div>' : ''}`;
   },
 
   _chosenIdeas() {
