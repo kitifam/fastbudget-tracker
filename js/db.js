@@ -665,7 +665,6 @@ const DB = {
   // STUB METHODS (removed features)
   // =========================
 
-  async processSchedules(_userId) { return 0; },
   async getProfile(_userId) { return null; },
 
   async getSchedules(_userId) {
@@ -875,6 +874,12 @@ const DB = {
     }));
   },
 
+  // Posts every due scheduled occurrence on the server; returns how many were posted
+  async processSchedules() {
+    const { data, error } = await this._rpc('fb_run_schedules', {});
+    if (error) { console.error('Schedules error:', error); return 0; }
+    return (data.income_or_expense || []).filter(r => r.i_e === 0 || !this.isTransferCategory(r.category)).length;
+  },
   async createSchedule(data) { return this._rpc('fb_save_schedule', { p: data }); },
   async updateSchedule(id, data) { return this._rpc('fb_save_schedule', { p: { ...data, id: Number(id) } }); },
   async deleteSchedule(id) { return this._rpc('fb_delete_schedule', { p_id: Number(id) }); },
