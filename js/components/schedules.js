@@ -26,7 +26,7 @@ const SchedulesPage = {
           <div class="bg-[#7239c4] -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 -mt-2 sm:-mt-4 md:-mt-6 lg:mt-0 lg:rounded-t-2xl shadow-md px-4 py-4">
             <h1 class="text-white text-xl font-medium">Scheduled transactions</h1>
           </div>
-          <div class="bg-white -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 min-h-[30vh] shadow-sm">
+          <div class="bg-white -mx-2 sm:-mx-4 md:-mx-6 lg:mx-0 min-h-[30vh] shadow-sm divide-y divide-slate-100">
             ${schedules.length ? schedules.map(s => this._row(s)).join('') : '<p class="text-center text-slate-400 py-10">ไม่มีรายการล่วงหน้า</p>'}
           </div>
           <div class="bg-white rounded-3xl shadow-md mt-6 px-6 py-4 text-xl text-slate-800 space-y-3">
@@ -99,19 +99,40 @@ const SchedulesPage = {
         return SummaryPage._icon(s.icon, size);
     },
 
+    _short(ms) {
+        return new Date(ms).toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: '2-digit' });
+    },
+
+    // last occurrence and calendar months from now until it; null when unlimited or undated
+    _end(s) {
+        const n = s.number_of_repeat;
+        if (!n || !s.next_ms) return null;
+        const last = this._nth(s, n - 1), now = new Date();
+        return { last, months: Math.max((last.getFullYear() - now.getFullYear()) * 12 + last.getMonth() - now.getMonth(), 0) };
+    },
+
+    _meta(s) {
+        const n = s.number_of_repeat;
+        const next = s.next_ms ? `<span class="whitespace-nowrap">ถัดไป ${this._short(s.next_ms)}</span> · ` : '';
+        if (!n) return `${next}<span class="whitespace-nowrap">ทำซ้ำไม่จำกัด</span>`;
+        if (n === 1) return `${next}<span class="whitespace-nowrap px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-medium">ครั้งสุดท้าย</span>`;
+        return `${next}<span class="whitespace-nowrap">เหลือ ${n} ครั้ง</span>`;
+    },
+
     _row(s) {
         const i = this.schedules.indexOf(s);
+        const transfer = s.type === 'transfer' && s.from_or_to;
+        const title = transfer ? s.from_or_to : s.category;
+        const sub = transfer ? `จาก ${this._esc(s.account)}` : this._esc(s.account);
         return `
-        <div onclick="SchedulesPage.openDetails(${i})" class="flex items-center gap-3 pl-3 py-2 cursor-pointer hover:bg-slate-50">
+        <div onclick="SchedulesPage.openDetails(${i})" class="flex items-center gap-2 sm:gap-4 pl-4 py-4 cursor-pointer hover:bg-slate-50">
           ${this._icon(s)}
           <div class="flex-1 min-w-0">
-            <p class="text-lg text-slate-800 truncate">${this._esc(s.category)}</p>
-            <p class="text-sm text-slate-600 truncate">${this._esc(s.account)}${s.note ? ` <span class="text-slate-400">· ${this._esc(s.note)}</span>` : ''}</p>
+            <p class="text-base sm:text-lg font-medium text-slate-800 break-words">${this._esc(title)}</p>
+            <p class="text-sm text-slate-600 break-words">${sub}${s.note ? ` · ${this._esc(s.note)}` : ''}</p>
+            <p class="text-sm text-slate-600 mt-2">${this._meta(s)}</p>
           </div>
-          <div class="text-right shrink-0">
-            <p class="font-bold text-slate-800">${this._money(s.amount)}</p>
-            <p class="text-sm text-slate-500">${this._mdy(s.next_ms)}</p>
-          </div>
+          <p class="font-bold text-slate-800 shrink-0">${this._money(s.amount)}</p>
           <span class="w-1.5 self-stretch" style="background:${this.BAR[s.type]}"></span>
         </div>`;
     },
@@ -133,7 +154,9 @@ const SchedulesPage = {
 
     openDetails(i) {
         const s = this.schedules[i];
-        const left = s.number_of_repeat === 0 ? 'Unlimited' : s.number_of_repeat;
+        const end = this._end(s);
+        const left = s.number_of_repeat === 0 ? 'Unlimited'
+            : s.number_of_repeat + (end ? ` (${end.months} เดือน, ถึง ${this._short(end.last.getTime())})` : '');
         const line = (label, value) => `<p class="flex gap-4 text-lg text-slate-800"><span class="w-20 shrink-0">${label}</span><span>${this._esc(value)}</span></p>`;
         this._overlay(`
           <div class="bg-[#7239c4] text-white px-6 pt-5 pb-10 flex justify-between items-start">
