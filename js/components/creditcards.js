@@ -110,7 +110,7 @@ const CreditCardsPage = {
 
           </div>
 
-          <div id="cc-grid" class="flex flex-col gap-3 mt-6 w-full max-w-3xl mx-auto">
+          <div id="cc-grid" class="grid grid-cols-1 xl:grid-cols-2 gap-3 mt-6 w-full max-w-3xl mx-auto xl:max-w-none">
             ${displayCards.length > 0
         ? displayCards.map(c => this._renderCard(c)).join('')
         : this._renderEmpty()

@@ -285,13 +285,17 @@ const BudgetsPage = {
       const rows = this._budgetRows();
       this._rows = rows;
       return `
-        <div id="budget-current" class="bg-white rounded-3xl shadow-sm overflow-hidden max-w-3xl">
+        <div id="budget-current" class="bg-white rounded-3xl shadow-sm overflow-hidden max-w-3xl mx-auto xl:max-w-none">
           <div class="bg-[#b89bea] flex items-center justify-between px-4 py-2">
             <button onclick="BudgetsPage.shiftBudgetMonth(-1)" class="p-2 text-white hover:bg-white/20 rounded-full" aria-label="Previous month"><i data-lucide="chevron-left" class="w-8 h-8"></i></button>
             <h2 class="text-xl font-bold text-slate-800">${title}</h2>
             <button onclick="BudgetsPage.shiftBudgetMonth(1)" class="p-2 text-white hover:bg-white/20 rounded-full" aria-label="Next month"><i data-lucide="chevron-right" class="w-8 h-8"></i></button>
           </div>
-          ${rows.length ? rows.map((b, i) => this._renderBudgetRow(b, i, isCurrent ? now : null)).join('<div class="mx-5 border-t border-slate-200"></div>') : this._renderEmpty()}
+          ${rows.length ? `<div class="grid grid-cols-1 xl:grid-cols-2">${rows.map((b, i) => `
+            <div class="${i % 2 ? 'xl:border-l border-slate-200' : ''}">
+              ${i ? `<div class="mx-5 border-t border-slate-200 ${i === 1 ? 'xl:hidden' : ''}"></div>` : ''}
+              ${this._renderBudgetRow(b, i, isCurrent ? now : null)}
+            </div>`).join('')}</div>` : this._renderEmpty()}
         </div>`;
     },
 

@@ -99,7 +99,7 @@ const AccountsPage = {
 
           </div>
 
-          <div class="flex flex-col gap-8 w-full max-w-3xl mx-auto">
+          <div class="flex flex-col gap-8 w-full max-w-3xl mx-auto xl:max-w-none">
             ${this._renderGroups(filtered)}
           </div>
         </div>
@@ -125,7 +125,7 @@ const AccountsPage = {
           <h3 class="text-sm font-semibold text-slate-500 mb-3 border-b border-slate-100 pb-1 flex items-center gap-1.5">
             <i data-lucide="${sg.icon}" class="w-3.5 h-3.5"></i> ${sg.label}
           </h3>
-          <div class="flex flex-col gap-3 max-w-3xl">
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-3">
             ${sg.items.map((a, i) => this._renderAccountCard(a, i)).join('')}
           </div>
         </div>

@@ -312,7 +312,7 @@ const InvestmentsPage = {
           </div>
   
           <!-- Accounts Groups -->
-          <div class="flex flex-col gap-8 w-full max-w-3xl mx-auto">
+          <div class="flex flex-col gap-8 w-full max-w-3xl mx-auto xl:max-w-none">
             ${this._renderGroups(filtered)}
           </div>
         </div>
@@ -340,7 +340,7 @@ const InvestmentsPage = {
       html += `
               <div class="mb-6">
                 <h3 class="text-sm font-semibold text-slate-500 mb-3 border-b border-slate-100 pb-1">${typeLabels[t] || t}</h3>
-                <div class="flex flex-col gap-3 max-w-3xl">
+                <div class="grid grid-cols-1 xl:grid-cols-2 gap-3">
                   ${subGroups[t].map((a, i) => this._renderAccountCard(a, i)).join('')}
                 </div>
               </div>
