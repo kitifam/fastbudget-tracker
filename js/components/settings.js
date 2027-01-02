@@ -97,6 +97,7 @@ const SettingsPage = {
       ${this._group('General settings',
         this._row('cloud-upload', 'Backup', backupSub, "SettingsPage.go('backup')") +
         (session ? this._row('bell-ring', 'Bill notifications', 'แจ้งเตือนบิลและบัตรเครดิตที่ใกล้ครบกำหนดบนเครื่องนี้', "SettingsPage.go('notify')") : '') +
+        (AppLock.supported() ? this._lockRow() : '') +
         (window.sqliteDB ? this._row('landmark', 'Accounts & credit cards', 'เพิ่มบัญชี/บัตร และเปิดใช้บัญชีที่ปิด (Archive) แล้ว', "SettingsPage.go('accounts')") : ''))}
       ${session ? this._group('Danger zone', `
         <button onclick="SettingsPage.askClearAll()" class="w-full flex items-center gap-5 px-5 py-4 text-left hover:bg-red-50">
@@ -423,6 +424,36 @@ const SettingsPage = {
 
   esc(value) {
     return String(value ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  },
+
+  _lockRow() {
+    const on = AppLock.enabled();
+    return `
+      <button onclick="SettingsPage.toggleLock()" role="switch" aria-checked="${on}" class="w-full flex items-center gap-5 px-5 py-4 text-left hover:bg-slate-50">
+        <i data-lucide="fingerprint" class="w-7 h-7 text-slate-800 shrink-0"></i>
+        <span class="flex-1 min-w-0">
+          <span class="block text-xl text-slate-800">ล็อกด้วยลายนิ้วมือ</span>
+          <span class="block text-base text-slate-500">สแกนทุกครั้งที่เปิดแอป และเมื่อกลับมาหลังออกไปเกิน 5 นาที (เฉพาะเครื่องนี้)</span>
+        </span>
+        <span class="w-12 h-7 rounded-full p-1 shrink-0 transition-colors ${on ? 'bg-[#7239c4]' : 'bg-slate-300'}">
+          <span class="block w-5 h-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : ''}"></span>
+        </span>
+      </button>`;
+  },
+
+  async toggleLock() {
+    if (AppLock.enabled()) {
+      AppLock.disable();
+      Toast.show('ปิดการล็อกด้วยลายนิ้วมือแล้ว', 'success');
+      return this.go('main');
+    }
+    try {
+      await AppLock.enable();
+      Toast.show('เปิดการล็อกด้วยลายนิ้วมือแล้ว', 'success');
+    } catch (err) {
+      Toast.show(err.name === 'NotAllowedError' ? 'ยกเลิกการลงทะเบียนลายนิ้วมือ' : 'เปิดการล็อกไม่สำเร็จ: ' + err.message, 'warning');
+    }
+    this.go('main');
   },
 
   statusBadge(use) {
