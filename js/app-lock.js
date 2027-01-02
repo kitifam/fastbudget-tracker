@@ -5,8 +5,9 @@ const AppLock = {
     _busy: false,
     _hiddenAt: 0,
 
+    // WebAuthn refuses IP hosts such as 127.0.0.1 ("This is an invalid domain."); localhost and real domains work
     supported() {
-        return !!window.PublicKeyCredential && window.isSecureContext;
+        return !!window.PublicKeyCredential && window.isSecureContext && !/^[\d.]+$|^\[/.test(location.hostname);
     },
 
     _id() {
