@@ -924,9 +924,27 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   const [bills, setBills] = useState({ rows: [], today: '' });
   useEffect(() => {
     let live = true;
-    BillsPage.snapshot().then(data => { if (live) setBills(data); }).catch(() => {});
-    return () => { live = false; };
+    const load = () => BillsPage.snapshot().then(data => { if (live) setBills(data); }).catch(() => {});
+    // an installed app can sit in the background for days: reload bills when it comes back
+    const onShow = () => { if (document.visibilityState === 'visible') load(); };
+    load();
+    document.addEventListener('visibilitychange', onShow);
+    return () => { live = false; document.removeEventListener('visibilitychange', onShow); };
   }, []);
+
+  const isDue = r => BillRules.daysBetween(bills.today, r.date) <= 0;
+  const dueBills = bills.rows.filter(isDue);
+  const dueKey = dueBills.map(r => `${r.source}-${r.id}|${r.date}`).join(',');
+  const [, setAckTick] = useState(0);
+  // the acknowledge lives in memory only, so every app open shows the banner again
+  const ack = window.OverviewPage.billsAck;
+  const showDue = dueBills.length > 0 && !(ack && ack.key === dueKey && ack.at >= BillRules.lastCheck(Date.now()));
+  const ackBills = e => {
+    e.stopPropagation();
+    window.OverviewPage.billsAck = { key: dueKey, at: Date.now() };
+    setAckTick(t => t + 1);
+  };
+  useEffect(() => { if (showDue && window.lucide) lucide.createIcons(); }, [showDue]);
 
   const budgetHtml = useMemo(() => {
     const today = new Date();
@@ -987,6 +1005,18 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
               ? `กำลังโหลด... ${loadProgress.loaded.toLocaleString()} / ${loadProgress.total.toLocaleString()}`
               : 'กำลังโหลดข้อมูล...'}
           </span>
+        </div>
+      )}
+
+      {showDue && (
+        <div onClick={() => navigate('bills')} title="ดู Bills ทั้งหมด" style={{ order: -1 }} role="alert"
+             className="lg:col-span-2 flex items-center gap-3 p-4 rounded-3xl bg-red-600 text-white shadow-lg cursor-pointer">
+          <i data-lucide="bell-ring" className="w-7 h-7 shrink-0"></i>
+          <div className="flex-1 min-w-0">
+            <p className="text-lg font-bold">บิลถึงกำหนด {dueBills.length} รายการ</p>
+            <p className="text-sm">{dueBills.map(r => `${r.name} (${BillsPage.whenLabel(r, bills.today)})`).join(', ')}</p>
+          </div>
+          <button type="button" onClick={ackBills} className="shrink-0 px-4 py-2 rounded-full bg-white text-red-700 font-bold shadow">รับทราบ</button>
         </div>
       )}
 
@@ -1140,7 +1170,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
         {bills.rows.length === 0
           ? <p className="text-center text-slate-400 py-6">ไม่มีรายการเตือน</p>
           : bills.rows.slice(0, billsCfg.count).map(r => (
-            <div key={`${r.source}-${r.id}`} onClick={r.source === 'card' ? e => openCardBill(r, e) : undefined} className="flex items-center justify-between gap-3 py-2 border-t border-slate-200 first:border-0 hover:bg-slate-50">
+            <div key={`${r.source}-${r.id}`} onClick={r.source === 'card' ? e => openCardBill(r, e) : undefined} className={`flex items-center justify-between gap-3 py-2 border-t border-slate-200 first:border-0 ${isDue(r) ? '-mx-2 px-2 rounded-lg bg-red-50' : 'hover:bg-slate-50'}`}>
               <div className="min-w-0">
                 <p className="text-lg text-slate-800 truncate">{r.name}</p>
                 <p className="text-sm text-slate-500">{r.date.replace(/-/g, '/')}<span dangerouslySetInnerHTML={{ __html: BillsPage.whenBadge(r, bills.today) }} /></p>
@@ -1637,6 +1667,7 @@ window.OverviewPage = {
   _cachedData: null,
   savedView: null,
   restoreView: false,
+  billsAck: null,
 
   // The view (period, mode, scroll) Overview had when the user left it; only handed back once, after Back from Transactions
   takeSavedView() {

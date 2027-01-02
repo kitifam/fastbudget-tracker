@@ -16,6 +16,14 @@ const BillRules = {
     return this._days(to) - this._days(from);
   },
 
+  // Start of the current 08:00 / 20:00 slot; an acknowledge on Overview lasts until the next one
+  lastCheck(now) {
+    const d = new Date(now);
+    const h = d.getHours();
+    d.setHours(h >= 20 ? 20 : h >= 8 ? 8 : -4, 0, 0, 0);
+    return d.getTime();
+  },
+
   addDays(s, n) {
     return this._str(this._days(s) + n);
   },
