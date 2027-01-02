@@ -762,7 +762,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   };
 
   const openCardBill = (row, event) => {
-    event.stopPropagation();
+    event?.stopPropagation();
     DB.getCreditCards(userId).then(cards => {
       const card = cards.find(c => c.id === row.id);
       if (!card) return;
@@ -965,6 +965,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
   }, [budgetHtml]);
 
   window.OverviewPage.openBudget = openBudget;
+  window.OverviewPage.viewCardBill = openCardBill;
 
   const menuButton = (cardKey, className) => (
     <button type="button" aria-label="Options" onClick={e => { e.stopPropagation(); window.OverviewCfg.openMenu(e.currentTarget, cardKey); }}
@@ -1170,7 +1171,7 @@ const OverviewDashboard = ({ userId, initialTransactions = [], allAccounts, allC
         {bills.rows.length === 0
           ? <p className="text-center text-slate-400 py-6">ไม่มีรายการเตือน</p>
           : bills.rows.slice(0, billsCfg.count).map(r => (
-            <div key={`${r.source}-${r.id}`} onClick={r.source === 'card' ? e => openCardBill(r, e) : undefined} className={`flex items-center justify-between gap-3 py-2 border-t border-slate-200 first:border-0 ${isDue(r) ? '-mx-2 px-2 rounded-lg bg-red-50' : 'hover:bg-slate-50'}`}>
+            <div key={`${r.source}-${r.id}`} onClick={r.source === 'card' ? e => { e.stopPropagation(); BillsPage.openFromOverview(bills, r); } : undefined} className={`flex items-center justify-between gap-3 py-2 border-t border-slate-200 first:border-0 ${isDue(r) ? '-mx-2 px-2 rounded-lg bg-red-50' : 'hover:bg-slate-50'}`}>
               <div className="min-w-0">
                 <p className="text-lg text-slate-800 truncate">{r.name}</p>
                 <p className="text-sm text-slate-500">{r.date.replace(/-/g, '/')}<span dangerouslySetInnerHTML={{ __html: BillsPage.whenBadge(r, bills.today) }} /></p>

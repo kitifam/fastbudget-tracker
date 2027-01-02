@@ -23,8 +23,18 @@ const BillsPage = {
     },
 
     async snapshot() {
-        const { rows, today } = await this._collect('local');
-        return { today, rows: rows.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)) };
+        const { rows, today, cards, bills } = await this._collect('local');
+        return { today, cards, bills, rows: rows.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)) };
+    },
+
+    // The Overview card opens the same menu on its own snapshot
+    openFromOverview(snap, r) {
+        Object.assign(this, { rows: snap.rows, cards: snap.cards, bills: snap.bills });
+        this.openOptions(snap.rows.indexOf(r));
+    },
+
+    _onOverview() {
+        return (window.location.hash.substring(1) || 'overview') === 'overview';
     },
 
     async render(userId) {
@@ -53,6 +63,7 @@ const BillsPage = {
     },
 
     async refresh() {
+        if (this._onOverview()) return navigate('overview', false);
         document.getElementById('page-content').innerHTML = await this.render(this.userId);
         if (window.lucide) lucide.createIcons();
     },
@@ -191,6 +202,7 @@ const BillsPage = {
     // The card's own transactions per statement period, like Fast Budget's Account transactions
     viewCardTransactions(i) {
         this.closeOverlay();
+        if (this._onOverview()) return window.OverviewPage.viewCardBill(this.rows[i]);
         TransactionsPage.openCardView(this.cards.find(c => c.id === this.rows[i].id));
     },
 
