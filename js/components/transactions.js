@@ -205,34 +205,35 @@ window.TransactionsPage = {
           ${this._renderContextChips()}
           ${this._renderCardSummary()}
           <div id="tx-list-container">${this._renderList()}</div>
+          ${this.fabHtml(true)}
+        </div>
+      `;
+    },
 
+    // Floating + button with its menu; withAccount starts new entries on the account the list is filtered to
+    fabHtml(withAccount = false) {
+      this._isFabOpen = false;
+      const acc = withAccount ? 'TransactionsPage._filteredAccountName()' : 'null';
+      const item = (onclick, label, color, icon) => `
+                <button onclick="${onclick}" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
+                  <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-${color}-500 group-hover:text-white transition-all duration-200">${label}</span>
+                  <div class="w-14 h-14 rounded-2xl bg-${color}-500 text-white flex items-center justify-center shadow-lg group-hover:bg-${color}-600 transition-all duration-200"><i data-lucide="${icon}" class="w-8 h-8"></i></div>
+                </button>`;
+      return `
           <div id="fab-backdrop" class="hidden fixed inset-0 bg-slate-900/20 z-30" onclick="TransactionsPage.toggleQuickAddMenu(false)"></div>
           <div class="fixed bottom-6 right-5 z-40 flex flex-col items-end gap-3">
             <div id="fab-menu" class="hidden flex-col items-end gap-3">
-                <button onclick="TransactionsPage.toggleQuickAddMenu(false); QuickPage.open()" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
-                  <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100">บันทึกด่วน${QuickPage.count() ? ` (${QuickPage.count()})` : ''}</span>
-                  <div class="w-14 h-14 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-lg"><i data-lucide="zap" class="w-8 h-8"></i></div>
-                </button>
-                <button onclick="TransactionsPage.openTemplates()" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
-                  <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-violet-500 group-hover:text-white transition-all duration-200">แม่แบบ</span>
-                  <div class="w-14 h-14 rounded-2xl bg-violet-500 text-white flex items-center justify-center shadow-lg group-hover:bg-violet-600 transition-all duration-200"><i data-lucide="star" class="w-8 h-8"></i></div>
-                </button>
-                <button onclick="TransactionsPage.handleQuickAdd('income', TransactionsPage._filteredAccountName())" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
-                  <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-emerald-500 group-hover:text-white transition-all duration-200">รายรับ</span>
-                  <div class="w-14 h-14 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-lg group-hover:bg-emerald-600 transition-all duration-200"><i data-lucide="plus" class="w-8 h-8"></i></div>
-                </button>
-                <button onclick="TransactionsPage.handleQuickAdd('expense', TransactionsPage._filteredAccountName())" class="group flex items-center gap-3 transition-all active:scale-95 outline-none">
-                  <span class="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl text-sm font-bold text-slate-600 shadow-lg border border-slate-100 group-hover:bg-rose-500 group-hover:text-white transition-all duration-200">รายจ่าย</span>
-                  <div class="w-14 h-14 rounded-2xl bg-rose-500 text-white flex items-center justify-center shadow-lg group-hover:bg-rose-600 transition-all duration-200"><i data-lucide="minus" class="w-8 h-8"></i></div>
-                </button>
+                ${item('TransactionsPage.toggleQuickAddMenu(false); QuickPage.open()', `บันทึกด่วน${QuickPage.count() ? ` (${QuickPage.count()})` : ''}`, 'amber', 'zap')}
+                ${item('TransactionsPage.openTemplates()', 'แม่แบบ', 'violet', 'star')}
+                ${item(`TransactionsPage.handleQuickAdd('transfer', ${acc})`, 'โอนเงิน', 'blue', 'arrow-right-left')}
+                ${item(`TransactionsPage.handleQuickAdd('income', ${acc})`, 'รายรับ', 'emerald', 'plus')}
+                ${item(`TransactionsPage.handleQuickAdd('expense', ${acc})`, 'รายจ่าย', 'rose', 'minus')}
             </div>
             <button id="fab-main-btn" onclick="TransactionsPage.toggleQuickAddMenu()"
               class="w-14 h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center bg-[#7239c4] text-white shadow-2xl transition-all duration-300 active:scale-90">
               <span class="icon-wrapper flex items-center justify-center"><i data-lucide="plus" class="w-8 h-8 md:w-9 md:h-9"></i></span>
             </button>
-          </div>
-        </div>
-      `;
+          </div>`;
     },
 
     // ===== Period navigation (Years / Months / Days, like Fast Budget) =====

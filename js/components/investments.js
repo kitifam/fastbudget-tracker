@@ -267,7 +267,8 @@ const InvestmentsPage = {
     });
 
     return `
-        <div class="page-transition">
+        <div class="page-transition pb-24">
+          ${TransactionsPage.fabHtml()}
           <!-- Summary Cards (Acting as Filters) -->
           ${this._renderSummary()}
 
